@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "app-temp",
-    "slug": "app-temp",
+    "name": "HeysoRoutine",
+    "slug": "heyso-routine",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "apptemp",
+    "scheme": "heysoroutine",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
