@@ -13,7 +13,11 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ title: "오늘" }} />
-      <Tabs.Screen name="routines" options={{ title: "루틴" }} />
+      <Tabs.Screen
+        name="routines"
+        // 루틴 탭은 안쪽 Stack 이 자기 헤더를 그리므로 탭 헤더는 숨긴다 (헤더 2개 방지)
+        options={{ title: "루틴", headerShown: false }}
+      />
       <Tabs.Screen name="diary" options={{ title: "일기" }} />
     </Tabs>
   );

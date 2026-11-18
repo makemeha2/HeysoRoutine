@@ -1,4 +1,8 @@
-import type { RoutineColorKey } from "@/theme/colors";
+import {
+  DEFAULT_ROUTINE_COLOR,
+  ROUTINE_PALETTE,
+  type RoutineColorKey,
+} from "@/theme/colors";
 
 export type RoutineItem = {
   id: number;
@@ -80,6 +84,17 @@ export type DiaryEntryRow = {
 
 /* ===== 변환 함수 (Row → 도메인) ===== */
 
+/** DB 의 문자열이 팔레트에 있는 키인지 확인 (타입 가드) */
+function isRoutineColorKey(value: string): value is RoutineColorKey {
+  // `in` 은 "toString" 같은 상속 속성도 true 라서 hasOwn 사용
+  return Object.hasOwn(ROUTINE_PALETTE, value);
+}
+
+const PRE_ALARM_VALUES: readonly PreAlarmMin[] = [0, 5, 15];
+function toPreAlarmMin(value: number): PreAlarmMin {
+  return PRE_ALARM_VALUES.find((v) => v === value) ?? 0;
+}
+
 export function toRoutine(row: RoutineRow, days: number[]): Routine {
   return { id: row.id, name: row.name, createdAt: row.created_at, days };
 }
@@ -92,9 +107,10 @@ export function toRoutineItem(row: RoutineItemRow): RoutineItem {
     startMinute: row.start_minute,
     durationMin: row.duration_min,
     memo: row.memo,
-    color: row.color as RoutineColorKey,
+    // `as` 강제 변환 대신 검사 후 변환 → 모르는 값이면 기본색
+    color: isRoutineColorKey(row.color) ? row.color : DEFAULT_ROUTINE_COLOR,
     alarmEnabled: row.alarm_enabled === 1,
-    preAlarmMin: row.pre_alarm_min as PreAlarmMin,
+    preAlarmMin: toPreAlarmMin(row.pre_alarm_min),
   };
 }
 

@@ -18,6 +18,16 @@ export async function listItems(
   return rows.map(toRoutineItem);
 }
 
+/** 루틴별 항목 개수 (루틴 목록 화면용) */
+export async function countItemsByRoutine(
+  db: SQLiteDatabase,
+): Promise<Map<number, number>> {
+  const rows = await db.getAllAsync<{ routine_id: number; cnt: number }>(
+    "SELECT routine_id, COUNT(*) AS cnt FROM routine_item GROUP BY routine_id",
+  );
+  return new Map(rows.map((r) => [r.routine_id, r.cnt]));
+}
+
 export async function getItem(
   db: SQLiteDatabase,
   id: number,

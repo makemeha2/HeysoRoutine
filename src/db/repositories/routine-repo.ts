@@ -17,11 +17,38 @@ async function loadRoutine(
   return toRoutine(row, await getDays(db, row.id));
 }
 
+/**
+ * 루틴 목록. 루틴마다 요일을 따로 조회하면 루틴 N개에 쿼리가 N+1번 나간다(N+1 문제).
+ * 그래서 요일 전체를 한 번에 읽어 JS 에서 묶는다 → 쿼리 2번으로 끝.
+ */
 export async function listRoutines(db: SQLiteDatabase): Promise<Routine[]> {
   const rows = await db.getAllAsync<RoutineRow>(
     "SELECT * FROM routine ORDER BY created_at",
   );
-  return Promise.all(rows.map((row) => loadRoutine(db, row)));
+  const dayRows = await db.getAllAsync<{ day_of_week: number; routine_id: number }>(
+    "SELECT day_of_week, routine_id FROM routine_day ORDER BY day_of_week",
+  );
+
+  const daysByRoutine = new Map<number, number[]>();
+  for (const d of dayRows) {
+    const list = daysByRoutine.get(d.routine_id) ?? [];
+    list.push(d.day_of_week);
+    daysByRoutine.set(d.routine_id, list);
+  }
+  return rows.map((row) => toRoutine(row, daysByRoutine.get(row.id) ?? []));
+}
+
+/** 요일별로 어떤 루틴이 배정돼 있는지 (편집 화면에서 "다른 루틴 요일" 안내용) */
+export async function listDayOwners(
+  db: SQLiteDatabase,
+): Promise<Map<number, { routineId: number; name: string }>> {
+  const rows = await db.getAllAsync<{ day_of_week: number; id: number; name: string }>(
+    `SELECT d.day_of_week, r.id, r.name
+       FROM routine_day d JOIN routine r ON r.id = d.routine_id`,
+  );
+  return new Map(
+    rows.map((r) => [r.day_of_week, { routineId: r.id, name: r.name }]),
+  );
 }
 
 export async function getRoutine(

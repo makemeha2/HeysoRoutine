@@ -2,6 +2,9 @@ import { DatabaseProvider } from "@/db/database-provider";
 import { useTheme } from "@/theme/use-theme";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 
+/** 모달로 바로 들어와도(딥링크 등) 그 아래에 탭 화면이 깔리도록 */
+export const unstable_settings = { anchor: "(tabs)" };
+
 export default function RootLayout() {
   const { colors, isDark } = useTheme();
   const base = isDark ? DarkTheme : DefaultTheme;
@@ -22,6 +25,9 @@ export default function RootLayout() {
       <DatabaseProvider>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          {/* 모달은 탭 "위"에 떠야 하므로 루트 Stack 에 둔다 */}
+          <Stack.Screen name="routine-form" options={{ presentation: "modal" }} />
+          <Stack.Screen name="item-form" options={{ presentation: "modal" }} />
         </Stack>
       </DatabaseProvider>
     </ThemeProvider>
