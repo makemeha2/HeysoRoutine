@@ -1,17 +1,14 @@
-import { StyleSheet, Text, View } from "react-native";
+import { EmptyState } from "@/components/empty-state";
+import { Screen } from "@/components/screen";
 
 export default function TodayScreen() {
   return (
-    <View style={styles.container}>
-      <Text>오늘의 루틴</Text>
-    </View>
+    <Screen>
+      <EmptyState
+        message={"오늘의 루틴이 없어요.\n루틴을 만들어 볼까요?"}
+        actionLabel="루틴 만들기"
+        onAction={() => {}}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});

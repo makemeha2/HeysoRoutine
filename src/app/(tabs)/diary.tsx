@@ -1,17 +1,11 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Screen } from "@/components/screen";
+import { ThemedText } from "@/components/themed-text";
 
 export default function DiaryScreen() {
   return (
-    <View style={styles.container}>
-      <Text>일기 목록</Text>
-    </View>
+    <Screen>
+      <ThemedText variant="title">일기 목록</ThemedText>
+      <ThemedText muted>아직 작성한 일기가 없어요.</ThemedText>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
