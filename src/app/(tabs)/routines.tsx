@@ -1,10 +1,33 @@
+import { AppButton } from "@/components/app-button";
 import { Screen } from "@/components/screen";
 import { ThemedText } from "@/components/themed-text";
+import { createItem, listItems } from "@/db/repositories/item-repo";
+import { createRoutine, listRoutines } from "@/db/repositories/routine-repo";
 import { ROUTINE_PALETTE } from "@/theme/colors";
 import { radius, spacing } from "@/theme/tokens";
+import { useSQLiteContext } from "expo-sqlite";
 import { StyleSheet, View } from "react-native";
 
 export default function RoutinesScreen() {
+  // ...
+  const db = useSQLiteContext();
+
+  async function runTest() {
+    const id = await createRoutine(db, "평일 루틴", [1, 2, 3, 4, 5]);
+    await createItem(db, {
+      routineId: id,
+      title: "기상",
+      startMinute: 420,
+      durationMin: 10,
+      memo: "",
+      color: "sage",
+      alarmEnabled: true,
+      preAlarmMin: 0,
+    });
+    console.log(JSON.stringify(await listRoutines(db), null, 2));
+    console.log(await listItems(db, id));
+  }
+
   return (
     <Screen>
       <ThemedText variant="title">루틴 목록</ThemedText>
@@ -21,6 +44,8 @@ export default function RoutinesScreen() {
             </ThemedText>
           </View>
         ))}
+
+        <AppButton title="테스트" onPress={() => runTest()} />
       </View>
     </Screen>
   );

@@ -1,0 +1,63 @@
+import type { SQLiteDatabase } from "expo-sqlite";
+
+const LATEST_VERSION = 1;
+
+export async function migrateDb(db: SQLiteDatabase) {
+  // 연결 설정은 트랜잭션 "밖"에서 실행해야 합니다 (공식 문서 권장)
+  await db.execAsync("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+
+  const row = await db.getFirstAsync<{ user_version: number }>(
+    "PRAGMA user_version",
+  );
+  const current = row?.user_version ?? 0;
+  if (current >= LATEST_VERSION) return; // 이미 최신
+
+  await db.withTransactionAsync(async () => {
+    if (current < 1) {
+      await db.execAsync(`
+        CREATE TABLE routine (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          name       TEXT    NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE routine_day (
+          day_of_week INTEGER PRIMARY KEY CHECK (day_of_week BETWEEN 0 AND 6),
+          routine_id  INTEGER NOT NULL REFERENCES routine(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE routine_item (
+          id            INTEGER PRIMARY KEY AUTOINCREMENT,
+          routine_id    INTEGER NOT NULL REFERENCES routine(id) ON DELETE CASCADE,
+          title         TEXT    NOT NULL,
+          start_minute  INTEGER NOT NULL CHECK (start_minute BETWEEN 0 AND 1439),
+          duration_min  INTEGER NOT NULL DEFAULT 30,
+          memo          TEXT    NOT NULL DEFAULT '',
+          color         TEXT    NOT NULL DEFAULT 'sage',
+          alarm_enabled INTEGER NOT NULL DEFAULT 1,
+          pre_alarm_min INTEGER NOT NULL DEFAULT 0 CHECK (pre_alarm_min IN (0, 5, 15))
+        );
+        CREATE INDEX idx_item_routine ON routine_item(routine_id);
+
+        CREATE TABLE item_completion (
+          item_id      INTEGER NOT NULL REFERENCES routine_item(id) ON DELETE CASCADE,
+          date         TEXT    NOT NULL,
+          completed_at INTEGER NOT NULL,
+          PRIMARY KEY (item_id, date)
+        );
+
+        CREATE TABLE diary_entry (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          date       TEXT    NOT NULL,
+          title      TEXT    NOT NULL,
+          content    TEXT    NOT NULL DEFAULT '',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_diary_date ON diary_entry(date);
+      `);
+    }
+    // 나중에 컬럼을 추가할 때는 여기에 if (current < 2) { ALTER TABLE ... } 를 덧붙입니다
+    await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION}`);
+  });
+}

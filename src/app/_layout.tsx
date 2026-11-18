@@ -1,3 +1,4 @@
+import { DatabaseProvider } from "@/db/database-provider";
 import { useTheme } from "@/theme/use-theme";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 
@@ -18,9 +19,11 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={navTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      </Stack>
+      <DatabaseProvider>
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        </Stack>
+      </DatabaseProvider>
     </ThemeProvider>
   );
 }
