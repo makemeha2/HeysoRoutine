@@ -50,3 +50,18 @@ export function formatDays(days: number[]): string {
     .map((d) => DAY_LABELS[d])
     .join(" ");
 }
+
+/** 2026-11-19 → "11월 19일 목요일" */
+export function formatDateLabel(date: Date): string {
+  return `${date.getMonth() + 1}월 ${date.getDate()}일 ${DAY_LABELS[date.getDay()]}요일`;
+}
+
+/** 지금 진행 중인 항목인가? (자정을 넘는 항목은 오늘 24:00 까지만 진행 중으로 본다 — 요구사항 5장) */
+export function isInProgress(
+  startMinute: number,
+  durationMin: number,
+  nowMinute: number,
+): boolean {
+  const end = Math.min(startMinute + durationMin, 1440);
+  return nowMinute >= startMinute && nowMinute < end;
+}
