@@ -4,6 +4,7 @@ import { ColorPicker } from "@/components/color-picker";
 import { FormField } from "@/components/form-field";
 import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import {
   createItem,
   deleteItem,
@@ -18,11 +19,12 @@ import { dateToMinute, minuteToDate, minuteToLabel } from "@/utils/date";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Switch,
   View,
@@ -59,6 +61,24 @@ export default function ItemFormScreen() {
   const [preAlarmMin, setPreAlarmMin] = useState<PreAlarmMin>(0);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // ── 키보드 처리 ──────────────────────────────────────────
+  // ScrollView 를 코드로 움직이기 위한 참조 (React 웹의 useRef + DOM 참조와 같은 개념)
+  // RN 0.88 부터 ScrollView 는 함수 컴포넌트라 ref 타입은 ScrollViewInstance
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const keyboardHeight = useKeyboardHeight();
+  const [memoFocused, setMemoFocused] = useState(false);
+
+  const scrollToMemo = () => {
+    if (memoFocused) scrollRef.current?.scrollToEnd({ animated: true });
+  };
+
+  // 제목 입력 중 키보드가 이미 떠 있는 상태에서 메모로 옮겨 온 경우
+  useEffect(() => {
+    if (memoFocused && keyboardHeight > 0) {
+      scrollRef.current?.scrollToEnd({ animated: true });
+    }
+  }, [memoFocused, keyboardHeight]);
 
   useEffect(() => {
     if (editingId === null) return;
@@ -128,9 +148,13 @@ export default function ItemFormScreen() {
     <>
       <Stack.Screen options={{ title: isEdit ? "항목 편집" : "새 항목" }} />
       <ScrollView
+        ref={scrollRef}
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={styles.content}
+        // 키보드 높이만큼 아래 여백을 더해, 맨 아래 메모 칸까지 스크롤로 올릴 수 있게
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + keyboardHeight }]}
         keyboardShouldPersistTaps="handled"
+        // 여백이 늘어나거나 메모가 여러 줄로 길어질 때마다 → 메모 칸이 보이도록 끝까지 스크롤
+        onContentSizeChange={scrollToMemo}
       >
         <FormField label="제목">
           <TextField
@@ -227,6 +251,8 @@ export default function ItemFormScreen() {
             value={memo}
             onChangeText={setMemo}
             placeholder="선택 사항"
+            onFocus={() => setMemoFocused(true)}
+            onBlur={() => setMemoFocused(false)}
             multiline
             maxLength={200}
           />
@@ -244,7 +270,7 @@ export default function ItemFormScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xxl },
+  content: { padding: spacing.lg, gap: spacing.xl },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   timeButton: {
     paddingVertical: spacing.md,
