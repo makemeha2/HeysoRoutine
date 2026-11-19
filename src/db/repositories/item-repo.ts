@@ -28,6 +28,28 @@ export async function countItemsByRoutine(
   return new Map(rows.map((r) => [r.routine_id, r.cnt]));
 }
 
+/** 알림 예약용: "알림 켜진 항목 × 그 루틴의 적용 요일" 한 줄씩 */
+export type AlarmTarget = RoutineItem & { dayOfWeek: number; routineName: string };
+
+export async function listAlarmTargets(db: SQLiteDatabase): Promise<AlarmTarget[]> {
+  // JOIN 으로 한 번에: 항목 1개가 월~금 루틴에 있으면 5줄이 나온다
+  const rows = await db.getAllAsync<
+    RoutineItemRow & { day_of_week: number; routine_name: string }
+  >(
+    `SELECT i.*, d.day_of_week, r.name AS routine_name
+       FROM routine_item i
+       JOIN routine_day d ON d.routine_id = i.routine_id
+       JOIN routine r     ON r.id = i.routine_id
+      WHERE i.alarm_enabled = 1
+      ORDER BY d.day_of_week, i.start_minute, i.id`,
+  );
+  return rows.map((row) => ({
+    ...toRoutineItem(row),
+    dayOfWeek: row.day_of_week,
+    routineName: row.routine_name,
+  }));
+}
+
 export async function getItem(
   db: SQLiteDatabase,
   id: number,

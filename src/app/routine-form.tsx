@@ -9,6 +9,7 @@ import {
   listDayOwners,
   updateRoutine,
 } from "@/db/repositories/routine-repo";
+import { rescheduleAll } from "@/notifications/scheduler";
 import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { DAY_LABELS, DAY_ORDER } from "@/utils/date";
@@ -87,9 +88,12 @@ export default function RoutineFormScreen() {
       const dayList = [...days];
       if (editingId !== null) {
         await updateRoutine(db, editingId, trimmedName, dayList);
+        void rescheduleAll(db); // N-5: 요일이 바뀌면 알림 요일도 바뀐다
         router.back();
       } else {
         const newId = await createRoutine(db, trimmedName, dayList);
+        // 다른 루틴의 요일을 가져왔을 수 있으므로 새 루틴이어도 재예약
+        void rescheduleAll(db);
         // 새로 만들었으면 모달을 닫고 상세 화면으로 이동해 바로 항목을 추가하게
         router.back();
         router.push({ pathname: "/routines/[id]", params: { id: String(newId) } });
@@ -111,8 +115,14 @@ export default function RoutineFormScreen() {
           text: "삭제",
           style: "destructive",
           onPress: async () => {
-            await deleteRoutine(db, editingId);
-            router.back(); // 상세 화면은 포커스될 때 루틴이 없음을 보고 스스로 목록으로 돌아감
+            try {
+              await deleteRoutine(db, editingId);
+              void rescheduleAll(db);
+              router.back();
+            } catch (e) {
+              Alert.alert("삭제하지 못했어요", String(e));
+              return;
+            } // 상세 화면은 포커스될 때 루틴이 없음을 보고 스스로 목록으로 돌아감
           },
         },
       ],

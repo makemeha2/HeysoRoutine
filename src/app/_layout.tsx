@@ -1,4 +1,5 @@
 import { DatabaseProvider } from "@/db/database-provider";
+import { NotificationBootstrap } from "@/notifications/notification-bootstrap";
 import { useTheme } from "@/theme/use-theme";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 
@@ -23,6 +24,8 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={navTheme}>
       <DatabaseProvider>
+        {/* 화면 없이 알림 준비만 (채널·권한·재예약·알림 탭 처리) */}
+        <NotificationBootstrap />
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           {/* 모달은 탭 "위"에 떠야 하므로 루트 Stack 에 둔다 */}

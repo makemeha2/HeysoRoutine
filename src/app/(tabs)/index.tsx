@@ -1,6 +1,7 @@
 import { Card } from "@/components/card";
 import { CheckCircle } from "@/components/check-circle";
 import { EmptyState } from "@/components/empty-state";
+import { NotificationBanner } from "@/components/notification-banner";
 import { Screen } from "@/components/screen";
 import { ThemedText } from "@/components/themed-text";
 import {
@@ -95,6 +96,7 @@ export default function TodayScreen() {
     return (
       <Screen>
         <TodayHeader dateLabel={formatDateLabel(now)} />
+        <NotificationBanner />
         <EmptyState
           message={"오늘 요일에 배정된 루틴이 없어요.\n루틴을 만들어 볼까요?"}
           actionLabel="루틴 만들기"
@@ -113,6 +115,7 @@ export default function TodayScreen() {
         routineName={routine.name}
         progress={items.length > 0 ? `${doneCount} / ${items.length} 완료` : undefined}
       />
+      <NotificationBanner />
 
       <FlatList
         data={items}

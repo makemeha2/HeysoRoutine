@@ -56,6 +56,21 @@ export function formatDateLabel(date: Date): string {
   return `${date.getMonth() + 1}월 ${date.getDate()}일 ${DAY_LABELS[date.getDay()]}요일`;
 }
 
+/**
+ * 알림의 주간 반복 시각 계산.
+ *  - 우리 DB: 0=일 ~ 6=토  /  expo-notifications: 1=일 ~ 7=토  → +1
+ *  - minute 이 음수면(예: 00:05 시작의 15분 전 = -10) "전날" 23:50 으로 넘긴다
+ */
+export function toWeeklyTime(dayOfWeek: number, minute: number) {
+  let day = dayOfWeek;
+  let m = minute;
+  if (m < 0) {
+    m += 1440;
+    day = (day + 6) % 7; // 하루 전 요일 (일요일의 전날 = 토요일)
+  }
+  return { weekday: day + 1, hour: Math.floor(m / 60), minute: m % 60 };
+}
+
 /** 지금 진행 중인 항목인가? (자정을 넘는 항목은 오늘 24:00 까지만 진행 중으로 본다 — 요구사항 5장) */
 export function isInProgress(
   startMinute: number,

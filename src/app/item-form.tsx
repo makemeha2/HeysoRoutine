@@ -5,6 +5,7 @@ import { FormField } from "@/components/form-field";
 import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
+import { rescheduleAll } from "@/notifications/scheduler";
 import {
   createItem,
   deleteItem,
@@ -122,6 +123,7 @@ export default function ItemFormScreen() {
     try {
       if (editingId !== null) await updateItem(db, editingId, input);
       else await createItem(db, input);
+      void rescheduleAll(db); // N-5: 시각·알림 설정이 바뀌었을 수 있다
       router.back();
     } catch (e) {
       Alert.alert("저장하지 못했어요", String(e));
@@ -137,8 +139,13 @@ export default function ItemFormScreen() {
         text: "삭제",
         style: "destructive",
         onPress: async () => {
-          await deleteItem(db, editingId);
-          router.back();
+          try {
+            await deleteItem(db, editingId);
+            void rescheduleAll(db);
+            router.back();
+          } catch (e) {
+            Alert.alert("삭제하지 못했어요", String(e));
+          }
         },
       },
     ]);
