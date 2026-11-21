@@ -5,6 +5,15 @@ export function toDateKey(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
+/**
+ * "YYYY-MM-DD" → 그날 0시(로컬)의 Date. toDateKey 의 반대.
+ * new Date("2026-11-21") 은 UTC 0시로 해석되어 날짜가 하루 밀릴 수 있으므로 직접 나눠서 만든다.
+ */
+export function fromDateKey(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 /** 450 → "07:30" (1440 이상이면 다음날 시각으로 돌려서 표시) */
 export function minuteToLabel(min: number): string {
   const m = ((min % 1440) + 1440) % 1440;
@@ -54,6 +63,15 @@ export function formatDays(days: number[]): string {
 /** 2026-11-19 → "11월 19일 목요일" */
 export function formatDateLabel(date: Date): string {
   return `${date.getMonth() + 1}월 ${date.getDate()}일 ${DAY_LABELS[date.getDay()]}요일`;
+}
+
+/** 일기 목록 묶음 제목: 올해면 "11월 21일 토요일", 다른 해면 "2025년 11월 21일 금요일" */
+export function formatDiaryDate(key: string): string {
+  const date = fromDateKey(key);
+  const label = formatDateLabel(date);
+  return date.getFullYear() === new Date().getFullYear()
+    ? label
+    : `${date.getFullYear()}년 ${label}`;
 }
 
 /**

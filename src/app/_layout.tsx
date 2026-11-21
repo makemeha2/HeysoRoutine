@@ -31,6 +31,7 @@ export default function RootLayout() {
           {/* 모달은 탭 "위"에 떠야 하므로 루트 Stack 에 둔다 */}
           <Stack.Screen name="routine-form" options={{ presentation: "modal" }} />
           <Stack.Screen name="item-form" options={{ presentation: "modal" }} />
+          <Stack.Screen name="diary-form" options={{ presentation: "modal" }} />
         </Stack>
       </DatabaseProvider>
     </ThemeProvider>
