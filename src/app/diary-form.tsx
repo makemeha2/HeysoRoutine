@@ -13,7 +13,7 @@ import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { formatDiaryDate, fromDateKey, toDateKey } from "@/utils/date";
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useLocalSearchParams, usePreventRemove } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -24,6 +24,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+
+type Snapshot = { date: string; title: string; content: string };
 
 /**
  * 일기 쓰기/편집 모달.
@@ -44,6 +46,45 @@ export default function DiaryFormScreen() {
   const [content, setContent] = useState("");
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // ── 저장하지 않은 내용 확인 ──────────────────────────────
+  // "처음 상태"를 기억해 두고 지금 입력값과 비교한다.
+  //  - 새 일기: 오늘 날짜 + 빈 제목/본문
+  //  - 편집: DB 에서 불러온 값 (불러오기 전엔 null → 비교하지 않음)
+  const [initial, setInitial] = useState<Snapshot | null>(() =>
+    isEdit ? null : { date, title: "", content: "" },
+  );
+  // 저장·삭제·"나가기"를 고른 뒤에는 더 막지 않는다
+  const [leaving, setLeaving] = useState(false);
+
+  const isDirty =
+    initial !== null &&
+    (date !== initial.date ||
+      title !== initial.title ||
+      content !== initial.content);
+
+  // 화면이 "없어지려는" 순간(헤더 뒤로, 안드로이드 뒤로 버튼, 모달 쓸어내리기 등)을 가로챈다.
+  // 내부적으로 React Navigation 의 beforeRemove 이벤트를 쓰는 훅이다.
+  const disablePrevention = usePreventRemove(isDirty && !leaving, ({ repeat }) => {
+    Alert.alert("저장하지 않은 내용이 있어요", "작성 중인 내용을 버리고 나갈까요?", [
+      { text: "계속 쓰기", style: "cancel" },
+      {
+        text: "나가기",
+        style: "destructive",
+        onPress: () => {
+          setLeaving(true);
+          repeat(); // 막아 두었던 "뒤로 가기"를 다시 실행
+        },
+      },
+    ]);
+  });
+
+  /** 저장·삭제가 끝나 일부러 나갈 때: 막기를 먼저 풀고 뒤로 간다 */
+  const leave = () => {
+    setLeaving(true);
+    disablePrevention();
+    router.back();
+  };
 
   // ── 키보드 처리 (item-form 과 같은 방식) ─────────────────
   // 본문은 맨 아래에 있고 쓸수록 길어지므로, 키보드 높이만큼 여백을 주고 끝까지 스크롤한다
@@ -81,6 +122,7 @@ export default function DiaryFormScreen() {
       setDate(entry.date);
       setTitle(entry.title);
       setContent(entry.content);
+      setInitial({ date: entry.date, title: entry.title, content: entry.content });
     })();
     return () => {
       active = false;
@@ -99,7 +141,7 @@ export default function DiaryFormScreen() {
     try {
       if (editingId !== null) await updateEntry(db, editingId, input);
       else await createEntry(db, input);
-      router.back();
+      leave();
     } catch (e) {
       Alert.alert("저장하지 못했어요", String(e));
       setSaving(false);
@@ -116,7 +158,7 @@ export default function DiaryFormScreen() {
         onPress: async () => {
           try {
             await deleteEntry(db, editingId);
-            router.back();
+            leave();
           } catch (e) {
             Alert.alert("삭제하지 못했어요", String(e));
           }
@@ -179,7 +221,7 @@ export default function DiaryFormScreen() {
           />
         </FormField>
 
-        <FormField label="내용">
+        <FormField label="내용" hint={`${content.length.toLocaleString()}자`}>
           <TextField
             value={content}
             onChangeText={setContent}

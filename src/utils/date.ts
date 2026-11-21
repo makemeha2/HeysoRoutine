@@ -65,6 +65,18 @@ export function formatDateLabel(date: Date): string {
   return `${date.getMonth() + 1}월 ${date.getDate()}일 ${DAY_LABELS[date.getDay()]}요일`;
 }
 
+/**
+ * 일기를 고친 시각 표시용 (epoch ms → 문구).
+ *  - 오늘 고쳤으면 "14:30 수정"
+ *  - 다른 날 고쳤으면 "11/20 14:30 수정" (일기 날짜와 고친 날이 다를 수 있어서)
+ */
+export function formatEditedAt(ms: number): string {
+  const d = new Date(ms);
+  const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const sameDay = toDateKey(d) === toDateKey(new Date());
+  return sameDay ? `${time} 수정` : `${d.getMonth() + 1}/${d.getDate()} ${time} 수정`;
+}
+
 /** 일기 목록 묶음 제목: 올해면 "11월 21일 토요일", 다른 해면 "2025년 11월 21일 금요일" */
 export function formatDiaryDate(key: string): string {
   const date = fromDateKey(key);

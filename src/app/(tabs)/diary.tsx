@@ -7,7 +7,7 @@ import { listEntries } from "@/db/repositories/diary-repo";
 import type { DiaryEntry } from "@/db/types";
 import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
-import { formatDiaryDate } from "@/utils/date";
+import { formatDiaryDate, formatEditedAt } from "@/utils/date";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useMemo, useState } from "react";
@@ -95,7 +95,17 @@ export default function DiaryScreen() {
             style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
           >
             <Card style={styles.card}>
-              <ThemedText variant="subtitle">{item.title}</ThemedText>
+              <View style={styles.titleRow}>
+                <ThemedText variant="subtitle" style={styles.title} numberOfLines={1}>
+                  {item.title}
+                </ThemedText>
+                {/* 한 번이라도 고친 일기만 표시 (처음 저장할 땐 created_at 과 updated_at 이 같다) */}
+                {item.updatedAt > item.createdAt ? (
+                  <ThemedText variant="caption" muted>
+                    {formatEditedAt(item.updatedAt)}
+                  </ThemedText>
+                ) : null}
+              </View>
               {item.content ? (
                 // 본문은 앞부분 두 줄만 미리보기 (넘치면 … 처리)
                 <ThemedText muted numberOfLines={2}>
@@ -118,5 +128,8 @@ const styles = StyleSheet.create({
   header: { paddingTop: spacing.lg, paddingBottom: spacing.sm },
   itemGap: { height: spacing.md },
   card: { gap: spacing.xs },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  // 제목이 길면 제목 쪽이 줄어들고(…), 수정 시각은 항상 보이게
+  title: { flex: 1 },
   footer: { paddingTop: spacing.md },
 });
