@@ -47,7 +47,42 @@ export type DiaryEntry = {
 
 export type DiaryEntryInput = Pick<DiaryEntry, "date" | "title" | "content">;
 
+/** 짧은계획 상태: 진행중 / 완료 / 후속작업 */
+export type PlanStatus = "in_progress" | "done" | "follow_up";
+
+export const PLAN_STATUSES: readonly PlanStatus[] = ["in_progress", "done", "follow_up"];
+
+export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
+  in_progress: "진행중",
+  done: "완료",
+  follow_up: "후속작업",
+};
+
+export type Plan = {
+  id: number;
+  category: string; // 비어 있을 수 있음
+  title: string; // 할 일 (필수)
+  method: string; // 진행 방법
+  result: string; // 결과
+  status: PlanStatus;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type PlanInput = Pick<Plan, "category" | "title" | "method" | "result" | "status">;
+
 /* ===== Row 타입 (DB 컬럼 그대로, snake_case) ===== */
+
+export type PlanRow = {
+  id: number;
+  category: string;
+  title: string;
+  method: string;
+  result: string;
+  status: string;
+  created_at: number;
+  updated_at: number;
+};
 
 export type RoutineRow = {
   id: number;
@@ -124,6 +159,23 @@ export function toDiaryEntry(row: DiaryEntryRow): DiaryEntry {
     date: row.date,
     title: row.title,
     content: row.content,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function toPlanStatus(value: string): PlanStatus {
+  return PLAN_STATUSES.find((s) => s === value) ?? "in_progress";
+}
+
+export function toPlan(row: PlanRow): Plan {
+  return {
+    id: row.id,
+    category: row.category,
+    title: row.title,
+    method: row.method,
+    result: row.result,
+    status: toPlanStatus(row.status),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

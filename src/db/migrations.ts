@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const LATEST_VERSION = 1;
+const LATEST_VERSION = 2;
 
 export async function migrateDb(db: SQLiteDatabase) {
   // 연결 설정은 트랜잭션 "밖"에서 실행해야 합니다 (공식 문서 권장)
@@ -57,7 +57,24 @@ export async function migrateDb(db: SQLiteDatabase) {
         CREATE INDEX idx_diary_date ON diary_entry(date);
       `);
     }
-    // 나중에 컬럼을 추가할 때는 여기에 if (current < 2) { ALTER TABLE ... } 를 덧붙입니다
+    if (current < 2) {
+      // 짧은계획: 지금 집중할 일 하나를 적어 두는 표
+      await db.execAsync(`
+        CREATE TABLE plan (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          category   TEXT    NOT NULL DEFAULT '',
+          title      TEXT    NOT NULL,
+          method     TEXT    NOT NULL DEFAULT '',
+          result     TEXT    NOT NULL DEFAULT '',
+          status     TEXT    NOT NULL DEFAULT 'in_progress'
+                     CHECK (status IN ('in_progress', 'done', 'follow_up')),
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE INDEX idx_plan_status_updated ON plan(status, updated_at);
+      `);
+    }
+    // 나중에 바꿀 때는 여기에 if (current < 3) { ... } 를 덧붙입니다
     await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION}`);
   });
 }
