@@ -2,9 +2,11 @@ import { AppButton } from "@/components/app-button";
 import { Chip } from "@/components/chip";
 import { FormField } from "@/components/form-field";
 import { TextField } from "@/components/text-field";
+import { ThemedText } from "@/components/themed-text";
 import {
   createRoutine,
   deleteRoutine,
+  duplicateRoutine,
   getRoutine,
   listDayOwners,
   updateRoutine,
@@ -22,11 +24,15 @@ import { Alert, ScrollView, StyleSheet, View } from "react-native";
  * 루틴 만들기/편집 모달.
  *  - /routine-form        → 새 루틴
  *  - /routine-form?id=3   → 3번 루틴 편집
+ *  - /routine-form?copyFrom=3 → 3번 루틴을 복사한 새 루틴 (항목까지 복사, 요일은 비움)
  */
 export default function RoutineFormScreen() {
-  const params = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams<{ id?: string; copyFrom?: string }>();
   const editingId = params.id ? Number(params.id) : null;
   const isEdit = editingId !== null;
+  // 복사 모드: 편집이 아닐 때만 (id 와 copyFrom 이 함께 오면 편집 우선)
+  const copySourceId = !isEdit && params.copyFrom ? Number(params.copyFrom) : null;
+  const isCopy = copySourceId !== null;
 
   const db = useSQLiteContext();
   const { colors } = useTheme();
@@ -45,17 +51,21 @@ export default function RoutineFormScreen() {
     (async () => {
       const owners = await listDayOwners(db);
       const routine = editingId !== null ? await getRoutine(db, editingId) : null;
+      const source = copySourceId !== null ? await getRoutine(db, copySourceId) : null;
       if (!active) return;
       setDayOwners(owners);
       if (routine) {
         setName(routine.name);
         setDays(new Set(routine.days));
+      } else if (source) {
+        // 한 요일엔 루틴이 하나뿐이라 요일은 복사하지 않고 비워 둔다
+        setName(`${source.name} 복사본`.slice(0, NAME_MAX_LENGTH));
       }
     })();
     return () => {
       active = false;
     };
-  }, [db, editingId]);
+  }, [db, editingId, copySourceId]);
 
   /** 요일 토글. Set 을 "직접 수정하지 않고" 새 Set 을 만들어야 React 가 변경을 알아챈다 */
   const toggleDay = (day: number) => {
@@ -91,7 +101,10 @@ export default function RoutineFormScreen() {
         void rescheduleAll(db); // N-5: 요일이 바뀌면 알림 요일도 바뀐다
         router.back();
       } else {
-        const newId = await createRoutine(db, trimmedName, dayList);
+        const newId =
+          copySourceId !== null
+            ? await duplicateRoutine(db, copySourceId, trimmedName, dayList)
+            : await createRoutine(db, trimmedName, dayList);
         // 다른 루틴의 요일을 가져왔을 수 있으므로 새 루틴이어도 재예약
         void rescheduleAll(db);
         // 새로 만들었으면 모달을 닫고 상세 화면으로 이동해 바로 항목을 추가하게
@@ -102,6 +115,15 @@ export default function RoutineFormScreen() {
       Alert.alert("저장하지 못했어요", String(e));
       setSaving(false);
     }
+  };
+
+  /** 편집 중인 루틴을 복사하는 폼으로 바꿔 연다 (저장된 내용 기준으로 복사) */
+  const handleCopy = () => {
+    if (editingId === null) return;
+    router.replace({
+      pathname: "/routine-form",
+      params: { copyFrom: String(editingId) },
+    });
   };
 
   const handleDelete = () => {
@@ -131,7 +153,7 @@ export default function RoutineFormScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: isEdit ? "루틴 편집" : "새 루틴" }} />
+      <Stack.Screen options={{ title: isEdit ? "루틴 편집" : isCopy ? "루틴 복사" : "새 루틴" }} />
       <ScrollView
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={styles.content}
@@ -143,10 +165,17 @@ export default function RoutineFormScreen() {
             onChangeText={setName}
             placeholder="예: 평일 루틴"
             autoFocus={!isEdit}
-            maxLength={30}
+            selectTextOnFocus={isCopy}
+            maxLength={NAME_MAX_LENGTH}
             returnKeyType="done"
           />
         </FormField>
+
+        {isCopy && (
+          <ThemedText variant="caption" muted>
+            항목(시각·소요 시간·메모·색상·알림)은 모두 복사되고, 요일은 새로 고릅니다.
+          </ThemedText>
+        )}
 
         <FormField label="요일" hint={moveHint}>
           <View style={styles.chips}>
@@ -168,13 +197,18 @@ export default function RoutineFormScreen() {
             disabled={!trimmedName || saving}
           />
           {isEdit && (
-            <AppButton title="루틴 삭제" variant="ghost" onPress={handleDelete} />
+            <>
+              <AppButton title="이 루틴 복사" variant="ghost" onPress={handleCopy} />
+              <AppButton title="루틴 삭제" variant="ghost" onPress={handleDelete} />
+            </>
           )}
         </View>
       </ScrollView>
     </>
   );
 }
+
+const NAME_MAX_LENGTH = 30;
 
 const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.xl },

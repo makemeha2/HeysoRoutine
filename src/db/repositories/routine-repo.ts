@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
+import { copyItems } from "./item-repo";
 import { toRoutine, type Routine, type RoutineRow } from "../types";
 
 async function getDays(db: SQLiteDatabase, routineId: number) {
@@ -87,6 +88,30 @@ export async function createRoutine(
     );
     newId = result.lastInsertRowId;
     await setDays(db, newId, days);
+  });
+  return newId;
+}
+
+/**
+ * 기존 루틴을 복사해 새 루틴을 만든다. 이름·요일은 새로 받고, 항목은 원본 그대로 복사.
+ * 루틴 생성 + 요일 + 항목 복사를 트랜잭션 하나로 묶어 중간에 실패하면 아무것도 남지 않게.
+ */
+export async function duplicateRoutine(
+  db: SQLiteDatabase,
+  sourceId: number,
+  name: string,
+  days: number[],
+) {
+  let newId = 0;
+  await db.withTransactionAsync(async () => {
+    const result = await db.runAsync(
+      "INSERT INTO routine (name, created_at) VALUES (?, ?)",
+      name,
+      Date.now(),
+    );
+    newId = result.lastInsertRowId;
+    await setDays(db, newId, days);
+    await copyItems(db, sourceId, newId);
   });
   return newId;
 }

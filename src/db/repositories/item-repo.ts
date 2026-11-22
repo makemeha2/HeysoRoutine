@@ -103,6 +103,28 @@ export async function updateItem(
   );
 }
 
+/**
+ * 한 루틴의 항목을 모두 다른 루틴으로 복사 (루틴 복사용).
+ * INSERT … SELECT 한 번으로 끝내고, 완료 기록(item_completion)은 복사하지 않는다.
+ * 트랜잭션은 부르는 쪽(duplicateRoutine)이 연다.
+ */
+export async function copyItems(
+  db: SQLiteDatabase,
+  fromRoutineId: number,
+  toRoutineId: number,
+) {
+  await db.runAsync(
+    `INSERT INTO routine_item
+       (routine_id, title, start_minute, duration_min, memo, color, alarm_enabled, pre_alarm_min)
+     SELECT ?, title, start_minute, duration_min, memo, color, alarm_enabled, pre_alarm_min
+       FROM routine_item
+      WHERE routine_id = ?
+      ORDER BY start_minute, id`,
+    toRoutineId,
+    fromRoutineId,
+  );
+}
+
 export async function deleteItem(db: SQLiteDatabase, id: number) {
   // item_completion 은 CASCADE 로 함께 삭제
   await db.runAsync("DELETE FROM routine_item WHERE id = ?", id);
