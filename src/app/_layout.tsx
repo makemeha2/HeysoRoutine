@@ -32,6 +32,7 @@ export default function RootLayout() {
           <Stack.Screen name="routine-form" options={{ presentation: "modal" }} />
           <Stack.Screen name="item-form" options={{ presentation: "modal" }} />
           <Stack.Screen name="diary-form" options={{ presentation: "modal" }} />
+          <Stack.Screen name="plan-form" options={{ presentation: "modal" }} />
         </Stack>
       </DatabaseProvider>
     </ThemeProvider>

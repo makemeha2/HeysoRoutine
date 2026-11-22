@@ -71,10 +71,15 @@ export function formatDateLabel(date: Date): string {
  *  - 다른 날 고쳤으면 "11/20 14:30 수정" (일기 날짜와 고친 날이 다를 수 있어서)
  */
 export function formatEditedAt(ms: number): string {
+  return `${formatShortDateTime(ms)} 수정`;
+}
+
+/** epoch ms → 오늘이면 "14:30", 다른 날이면 "11/20 14:30" */
+export function formatShortDateTime(ms: number): string {
   const d = new Date(ms);
   const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
   const sameDay = toDateKey(d) === toDateKey(new Date());
-  return sameDay ? `${time} 수정` : `${d.getMonth() + 1}/${d.getDate()} ${time} 수정`;
+  return sameDay ? time : `${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
 /** 일기 목록 묶음 제목: 올해면 "11월 21일 토요일", 다른 해면 "2025년 11월 21일 금요일" */

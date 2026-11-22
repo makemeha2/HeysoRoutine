@@ -1,3 +1,4 @@
+import { TabIcon } from "@/components/tab-icon";
 import { useTheme } from "@/theme/use-theme";
 import { Tabs } from "expo-router";
 
@@ -12,13 +13,44 @@ export default function TabLayout() {
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "오늘" }} />
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: "오늘",
+          tabBarIcon: ({ color, size }) => (
+            <TabIcon ios="sun.max" android="today" color={color} size={size} />
+          ),
+        }}
+      />
       <Tabs.Screen
         name="routines"
         // 루틴 탭은 안쪽 Stack 이 자기 헤더를 그리므로 탭 헤더는 숨긴다 (헤더 2개 방지)
-        options={{ title: "루틴", headerShown: false }}
+        options={{
+          title: "루틴",
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <TabIcon ios="list.bullet" android="checklist" color={color} size={size} />
+          ),
+        }}
       />
-      <Tabs.Screen name="diary" options={{ title: "일기" }} />
+      <Tabs.Screen
+        name="diary"
+        options={{
+          title: "일기",
+          tabBarIcon: ({ color, size }) => (
+            <TabIcon ios="book" android="menu_book" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="plans"
+        options={{
+          title: "짧은계획",
+          tabBarIcon: ({ color, size }) => (
+            <TabIcon ios="flag" android="flag" color={color} size={size} />
+          ),
+        }}
+      />
     </Tabs>
   );
 }
