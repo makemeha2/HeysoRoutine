@@ -129,6 +129,11 @@ export default function PlanFormScreen() {
 
   const handleSave = async () => {
     if (!canSave) return;
+    // 바뀐 게 없으면 갱신일시를 올리지 않는다 (그냥 저장만 눌러도 '지금 집중' 카드가 바뀌지 않도록)
+    if (isEdit && !isDirty) {
+      leave();
+      return;
+    }
     setSaving(true);
     const input: PlanInput = {
       category: category.trim(),

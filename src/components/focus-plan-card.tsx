@@ -22,6 +22,7 @@ export function FocusPlanCard({ plan }: { plan: Plan | null }) {
           title="짧은계획 세우기"
           variant="ghost"
           onPress={() => router.push("/plan-form")}
+          style={styles.smallButton}
         />
       </View>
     );
@@ -60,4 +61,6 @@ const styles = StyleSheet.create({
   card: { gap: spacing.xs, borderWidth: 2, padding: spacing.md },
   metaRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   meta: { flex: 1 },
+  // 진행중인 계획이 없을 땐 루틴 목록을 가리지 않게 작게
+  smallButton: { alignSelf: "flex-start" },
 });
