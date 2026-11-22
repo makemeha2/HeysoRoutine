@@ -1,6 +1,7 @@
 import { Card } from "@/components/card";
 import { CheckCircle } from "@/components/check-circle";
 import { EmptyState } from "@/components/empty-state";
+import { FocusPlanCard } from "@/components/focus-plan-card";
 import { NotificationBanner } from "@/components/notification-banner";
 import { Screen } from "@/components/screen";
 import { ThemedText } from "@/components/themed-text";
@@ -9,8 +10,9 @@ import {
   setCompleted,
 } from "@/db/repositories/completion-repo";
 import { listItems } from "@/db/repositories/item-repo";
+import { getFocusPlan } from "@/db/repositories/plan-repo";
 import { getRoutineForDay } from "@/db/repositories/routine-repo";
-import type { Routine, RoutineItem } from "@/db/types";
+import type { Plan, Routine, RoutineItem } from "@/db/types";
 import { useNow } from "@/hooks/use-now";
 import { ROUTINE_PALETTE } from "@/theme/colors";
 import { radius, spacing } from "@/theme/tokens";
@@ -41,6 +43,8 @@ export default function TodayScreen() {
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [items, setItems] = useState<RoutineItem[]>([]);
   const [doneIds, setDoneIds] = useState<Set<number>>(new Set());
+  // 짧은계획 '지금 집중' 카드 (진행중인 것 중 가장 최근 1개)
+  const [focusPlan, setFocusPlan] = useState<Plan | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   // 화면이 보일 때마다 + "날짜가 바뀌었을 때" 다시 불러온다.
@@ -52,10 +56,12 @@ export default function TodayScreen() {
         const todayRoutine = await getRoutineForDay(db, dayOfWeek);
         const todayItems = todayRoutine ? await listItems(db, todayRoutine.id) : [];
         const done = await listCompletedItemIds(db, dateKey);
+        const focus = await getFocusPlan(db);
         if (!active) return;
         setRoutine(todayRoutine);
         setItems(todayItems);
         setDoneIds(done);
+        setFocusPlan(focus);
         setLoaded(true);
       })();
       return () => {
@@ -96,6 +102,7 @@ export default function TodayScreen() {
     return (
       <Screen>
         <TodayHeader dateLabel={formatDateLabel(now)} />
+        <FocusPlanCard plan={focusPlan} />
         <NotificationBanner />
         <EmptyState
           message={"오늘 요일에 배정된 루틴이 없어요.\n루틴을 만들어 볼까요?"}
@@ -115,6 +122,7 @@ export default function TodayScreen() {
         routineName={routine.name}
         progress={items.length > 0 ? `${doneCount} / ${items.length} 완료` : undefined}
       />
+      <FocusPlanCard plan={focusPlan} />
       <NotificationBanner />
 
       <FlatList
