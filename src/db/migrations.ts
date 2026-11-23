@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-const LATEST_VERSION = 2;
+export const LATEST_VERSION = 2;
 
 export async function migrateDb(db: SQLiteDatabase) {
   // 연결 설정은 트랜잭션 "밖"에서 실행해야 합니다 (공식 문서 권장)
