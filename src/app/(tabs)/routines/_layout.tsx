@@ -1,3 +1,4 @@
+import { SettingsButton } from "@/components/settings-button";
 import { Stack } from "expo-router";
 
 /**
@@ -14,7 +15,10 @@ export const unstable_settings = { anchor: "index" };
 export default function RoutinesLayout() {
   return (
     <Stack>
-      <Stack.Screen name="index" options={{ title: "루틴" }} />
+      <Stack.Screen
+        name="index"
+        options={{ title: "루틴", headerRight: () => <SettingsButton /> }}
+      />
       <Stack.Screen name="[id]" options={{ title: "" }} />
     </Stack>
   );

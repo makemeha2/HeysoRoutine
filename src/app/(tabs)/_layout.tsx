@@ -1,3 +1,4 @@
+import { SettingsButton } from "@/components/settings-button";
 import { TabIcon } from "@/components/tab-icon";
 import { useTheme } from "@/theme/use-theme";
 import { Tabs } from "expo-router";
@@ -11,6 +12,8 @@ export default function TabLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         sceneStyle: { backgroundColor: colors.background },
+        // 모든 탭 헤더 오른쪽에 설정 버튼 (루틴 탭은 안쪽 Stack 헤더에 따로 둔다)
+        headerRight: () => <SettingsButton />,
       }}
     >
       <Tabs.Screen
