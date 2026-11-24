@@ -98,6 +98,15 @@ export async function pickBackupFile(): Promise<Uint8Array | null> {
 const REQUIRED_TABLES: Record<number, string[]> = {
   1: ["routine", "routine_day", "routine_item", "item_completion", "diary_entry"],
   2: ["routine", "routine_day", "routine_item", "item_completion", "diary_entry", "plan"],
+  3: [
+    "routine",
+    "routine_day",
+    "routine_item",
+    "item_completion",
+    "diary_entry",
+    "plan",
+    "app_setting",
+  ],
 };
 
 /**

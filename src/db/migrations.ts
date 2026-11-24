@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-export const LATEST_VERSION = 2;
+export const LATEST_VERSION = 3;
 
 export async function migrateDb(db: SQLiteDatabase) {
   // 연결 설정은 트랜잭션 "밖"에서 실행해야 합니다 (공식 문서 권장)
@@ -74,7 +74,16 @@ export async function migrateDb(db: SQLiteDatabase) {
         CREATE INDEX idx_plan_status_updated ON plan(status, updated_at);
       `);
     }
-    // 나중에 바꿀 때는 여기에 if (current < 3) { ... } 를 덧붙입니다
+    if (current < 3) {
+      // 앱 설정 (캘린더 연동 여부, 보기 방식 등). 값은 JSON 문자열
+      await db.execAsync(`
+        CREATE TABLE app_setting (
+          key   TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+      `);
+    }
+    // 나중에 바꿀 때는 여기에 if (current < 4) { ... } 를 덧붙입니다
     await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION}`);
   });
 }
