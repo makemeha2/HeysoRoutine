@@ -1,4 +1,6 @@
-import { ThemedText } from "@/components/themed-text";
+import { clearCalendarCache } from "@/calendar/device-calendar";
+import { CalendarSettingsSection } from "@/components/calendar-settings-section";
+import { SettingsRow, SettingsSection } from "@/components/settings-list";
 import {
   BackupError,
   exportBackup,
@@ -7,12 +9,12 @@ import {
   isRestoreFailedError,
   restoreBackup,
 } from "@/db/backup";
-import { radius, spacing } from "@/theme/tokens";
+import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { router, Stack } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useRef, useState } from "react";
+import { Alert, ScrollView, StyleSheet } from "react-native";
 
 type Busy = "backup" | "restore" | null;
 
@@ -60,6 +62,7 @@ export default function SettingsScreen() {
       }
       if (!bytes) return; // 파일 선택 취소
       await restoreBackup(db, bytes);
+      clearCalendarCache(); // 불러온 설정(캘린더 선택)이 바로 반영되도록
       Alert.alert("불러왔어요", "백업 시점의 데이터로 바꿨어요.");
       router.navigate("/"); // 오늘 화면에서 바뀐 데이터를 다시 불러온다
     } catch (e) {
@@ -105,97 +108,28 @@ export default function SettingsScreen() {
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={styles.content}
       >
-        <Section title="데이터">
-          <Row
+        <CalendarSettingsSection />
+        <SettingsSection title="데이터">
+          <SettingsRow
             title="백업하기"
             description="폴더를 골라 전체 데이터를 파일 하나로 저장해요."
             onPress={handleBackup}
             loading={busy === "backup"}
             disabled={busy !== null}
           />
-          <Row
+          <SettingsRow
             title="백업 불러오기"
             description="백업 파일을 골라 그 시점의 데이터로 되돌려요."
             onPress={handleRestore}
             loading={busy === "restore"}
             disabled={busy !== null}
           />
-        </Section>
+        </SettingsSection>
       </ScrollView>
     </>
   );
 }
 
-/* ───────────── 설정 화면 안에서만 쓰는 작은 컴포넌트들 ───────────── */
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  const { colors } = useTheme();
-  return (
-    <View style={styles.section}>
-      <ThemedText variant="caption" muted style={styles.sectionTitle}>
-        {title}
-      </ThemedText>
-      <View
-        style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      >
-        {children}
-      </View>
-    </View>
-  );
-}
-
-function Row({
-  title,
-  description,
-  onPress,
-  loading,
-  disabled,
-}: {
-  title: string;
-  description: string;
-  onPress: () => void;
-  loading: boolean;
-  disabled: boolean;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityState={{ disabled, busy: loading }}
-      style={({ pressed }) => [
-        styles.row,
-        { borderColor: colors.border, opacity: disabled && !loading ? 0.4 : pressed ? 0.6 : 1 },
-      ]}
-    >
-      <View style={styles.rowText}>
-        <ThemedText variant="subtitle">{title}</ThemedText>
-        <ThemedText variant="caption" muted>
-          {description}
-        </ThemedText>
-      </View>
-      {loading && <ActivityIndicator color={colors.primary} />}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.xl },
-  section: { gap: spacing.sm },
-  sectionTitle: { paddingHorizontal: spacing.xs },
-  group: {
-    borderRadius: radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.lg,
-    // 줄 사이 구분선 (마지막 줄 아래 선은 group 테두리와 겹쳐 보이지 않는다)
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowText: { flex: 1, gap: 2 },
 });
