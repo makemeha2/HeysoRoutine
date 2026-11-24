@@ -13,7 +13,7 @@ import { useTheme } from "@/theme/use-theme";
 import { useSQLiteContext } from "expo-sqlite";
 import { SymbolView } from "expo-symbols";
 import { useEffect, useState } from "react";
-import { Alert, Linking, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, StyleSheet, View } from "react-native";
 import { SettingsRow, SettingsSection, SettingsSwitchRow } from "./settings-list";
 
 /**
@@ -34,6 +34,7 @@ export function CalendarSettingsSection() {
   useEffect(() => {
     let active = true;
     (async () => {
+      try {
       const on = await getSetting(db, "calendar.enabled");
       const ids = await getSetting(db, "calendar.ids");
       let perm: CalendarPermission | null = null;
@@ -51,6 +52,9 @@ export function CalendarSettingsSection() {
       setSelectedIds(ids);
       setPermission(perm);
       setCalendars(list);
+      } catch (e) {
+        console.warn("[캘린더] 설정 불러오기 실패", e);
+      }
     })();
     return () => {
       active = false;
@@ -77,17 +81,43 @@ export function CalendarSettingsSection() {
       else Alert.alert("캘린더 권한이 없어 일정을 보여 줄 수 없어요.");
       return false;
     }
-    const list = await listSelectableCalendars();
-    setCalendars(list);
-    // 처음 켜는 경우(고른 캘린더가 하나도 없으면) 기본 캘린더를 골라 둔다
-    if (selectedIds.length === 0) {
-      const ids = defaultCalendarIds(list);
-      setSelectedIds(ids);
-      await setSetting(db, "calendar.ids", ids);
-    }
-    clearCalendarCache();
+    await loadCalendars();
     return true;
   };
+
+  /**
+   * 권한이 있을 때 캘린더 목록을 불러온다.
+   * 저장된 ID 가 이 기기의 캘린더와 하나도 맞지 않으면(처음 켬, 다른 폰 백업 등) 기본 캘린더로 바꾼다.
+   * 화면 state 가 아니라 DB 에 저장된 값을 기준으로 판단한다 (아직 불러오기 전이어도 안전하게)
+   */
+  const loadCalendars = async () => {
+    const list = await listSelectableCalendars();
+    setCalendars(list);
+    const stored = await getSetting(db, "calendar.ids");
+    const valid = stored.filter((id) => list.some((c) => c.id === id));
+    const ids = valid.length > 0 ? valid : defaultCalendarIds(list);
+    setSelectedIds(ids);
+    if (ids.join(",") !== stored.join(",")) await setSetting(db, "calendar.ids", ids);
+    clearCalendarCache();
+  };
+
+  // 설정 앱에서 권한을 바꾸고 돌아온 경우를 위해, 앱이 다시 앞으로 오면 권한을 다시 확인한다
+  useEffect(() => {
+    if (!enabled) return;
+    const sub = AppState.addEventListener("change", async (state) => {
+      if (state !== "active") return;
+      try {
+        const perm = await getCalendarPermission();
+        setPermission(perm);
+        if (perm === "granted") await loadCalendars();
+      } catch (e) {
+        console.warn("[캘린더] 권한 다시 확인 실패", e);
+      }
+    });
+    return () => sub.remove();
+    // loadCalendars 는 db 만 쓰므로 enabled 가 바뀔 때만 다시 건다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, db]);
 
   const toggleEnabled = async (next: boolean) => {
     if (working) return;
@@ -98,7 +128,12 @@ export function CalendarSettingsSection() {
       await setSetting(db, "calendar.enabled", next);
       clearCalendarCache();
     } catch (e) {
-      Alert.alert("캘린더 설정을 바꾸지 못했어요", String(e));
+      // Expo Go 에는 캘린더 모듈이 없어 함수 자체가 없다 → 알아듣기 쉬운 안내로
+      const msg =
+        e instanceof TypeError
+          ? "이 실행 환경에서는 캘린더를 쓸 수 없어요. 개발 빌드나 APK 에서 사용해 주세요."
+          : String(e);
+      Alert.alert("캘린더 설정을 바꾸지 못했어요", msg);
     } finally {
       setWorking(false);
     }
@@ -117,9 +152,17 @@ export function CalendarSettingsSection() {
     }
   };
 
-  const requestAgain = () => {
-    if (permission === "blocked") explainBlocked();
-    else void grantAndLoad();
+  const requestAgain = async () => {
+    try {
+      // 마지막으로 본 상태가 아니라 지금 상태를 다시 확인한다 (설정 앱에서 허용하고 돌아왔을 수 있음)
+      const perm = await getCalendarPermission();
+      setPermission(perm);
+      if (perm === "granted") await loadCalendars();
+      else if (perm === "blocked") explainBlocked();
+      else await grantAndLoad();
+    } catch (e) {
+      Alert.alert("캘린더를 불러오지 못했어요", String(e));
+    }
   };
 
   return (

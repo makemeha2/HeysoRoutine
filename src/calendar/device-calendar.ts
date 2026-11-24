@@ -45,7 +45,7 @@ export async function listSelectableCalendars(): Promise<SelectableCalendar[]> {
     .filter((c) => c.isVisible !== false)
     .map((c) => ({
       id: c.id,
-      title: c.title,
+      title: c.title ?? "",
       color: c.color ?? null,
       accountName: c.source?.name ?? "",
       isPrimary: c.isPrimary === true,

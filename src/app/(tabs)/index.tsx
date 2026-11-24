@@ -34,8 +34,17 @@ import {
 } from "@/utils/date";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Alert,
+  AppState,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 
 /** 오늘 목록의 한 줄: 루틴 항목 또는 캘린더 일정 */
 type TodayEntry =
@@ -68,6 +77,8 @@ export default function TodayScreen() {
   const [routineOnly, setRoutineOnly] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // 불러오는 도중에 사용자가 보기 전환을 누르면, 늦게 도착한 옛 값으로 되돌리지 않도록 표시해 둔다
+  const routineOnlyVersion = useRef(0);
 
   /**
    * 오늘 화면에 필요한 것을 모두 불러온다.
@@ -76,6 +87,7 @@ export default function TodayScreen() {
    */
   const fetchAll = useCallback(
     async (forceCalendar: boolean) => {
+      const version = routineOnlyVersion.current;
       const todayRoutine = await getRoutineForDay(db, dayOfWeek);
       const todayItems = todayRoutine ? await listItems(db, todayRoutine.id) : [];
       const done = await listCompletedItemIds(db, dateKey);
@@ -105,7 +117,7 @@ export default function TodayScreen() {
         setItems(todayItems);
         setDoneIds(done);
         setFocusPlan(focus);
-        setRoutineOnly(onlyRoutine);
+        if (routineOnlyVersion.current === version) setRoutineOnly(onlyRoutine);
         setCalendarState(calState);
         setEvents(dayEvents);
         setLoaded(true);
@@ -130,6 +142,19 @@ export default function TodayScreen() {
     }, [fetchAll]),
   );
 
+  // 다른 앱(구글 캘린더, 설정 앱)에 다녀오면 일정이나 권한이 바뀌었을 수 있다 → 다시 읽는다
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", async (state) => {
+      if (state !== "active") return;
+      try {
+        (await fetchAll(true))();
+      } catch (e) {
+        console.warn("[오늘] 다시 불러오기 실패", e);
+      }
+    });
+    return () => sub.remove();
+  }, [fetchAll]);
+
   /** 당겨서 새로고침: 캘린더 캐시를 무시하고 전부 다시 읽는다 */
   const onRefresh = async () => {
     setRefreshing(true);
@@ -145,6 +170,7 @@ export default function TodayScreen() {
 
   /** 전체 / 루틴만 전환 (앱을 다시 켜도 유지) */
   const changeRoutineOnly = (next: boolean) => {
+    routineOnlyVersion.current += 1;
     setRoutineOnly(next);
     setSetting(db, "today.routineOnly", next).catch((e) =>
       console.warn("[설정] 보기 방식 저장 실패", e),
@@ -237,11 +263,14 @@ export default function TodayScreen() {
         <FocusPlanCard plan={focusPlan} />
         <NotificationBanner />
         {calendarNotice}
-        <EmptyState
-          message={"오늘 요일에 배정된 루틴이 없어요.\n루틴을 만들어 볼까요?"}
-          actionLabel="루틴 만들기"
-          onAction={() => router.push("/routine-form")}
-        />
+        {/* 빈 화면에서도 당겨서 새로고침할 수 있게 ScrollView 로 감싼다 */}
+        <ScrollView contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+          <EmptyState
+            message={"오늘 요일에 배정된 루틴이 없어요.\n루틴을 만들어 볼까요?"}
+            actionLabel="루틴 만들기"
+            onAction={() => router.push("/routine-form")}
+          />
+        </ScrollView>
       </Screen>
     );
   }
@@ -421,6 +450,7 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, gap: spacing.xs },
   viewToggle: { flexDirection: "row", gap: spacing.xs },
   notice: { marginBottom: spacing.md },
+  emptyScroll: { flexGrow: 1 },
   list: { gap: spacing.md, paddingBottom: spacing.lg, flexGrow: 1 },
   card: {
     flexDirection: "row",
