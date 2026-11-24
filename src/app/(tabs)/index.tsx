@@ -1,10 +1,17 @@
+import {
+  getCalendarPermission,
+  loadDayEvents,
+  type TodayCalendarEvent,
+} from "@/calendar/device-calendar";
 import { Card } from "@/components/card";
 import { CheckCircle } from "@/components/check-circle";
+import { Chip } from "@/components/chip";
 import { EmptyState } from "@/components/empty-state";
 import { FocusPlanCard } from "@/components/focus-plan-card";
 import { NotificationBanner } from "@/components/notification-banner";
 import { Screen } from "@/components/screen";
 import { ThemedText } from "@/components/themed-text";
+import { AllDayEvents, CalendarEventRow } from "@/components/today-calendar";
 import {
   listCompletedItemIds,
   setCompleted,
@@ -12,6 +19,7 @@ import {
 import { listItems } from "@/db/repositories/item-repo";
 import { getFocusPlan } from "@/db/repositories/plan-repo";
 import { getRoutineForDay } from "@/db/repositories/routine-repo";
+import { getSetting, setSetting } from "@/db/repositories/setting-repo";
 import type { Plan, Routine, RoutineItem } from "@/db/types";
 import { useNow } from "@/hooks/use-now";
 import { ROUTINE_PALETTE } from "@/theme/colors";
@@ -26,11 +34,20 @@ import {
 } from "@/utils/date";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCallback, useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, View } from "react-native";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { Alert, FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+
+/** 오늘 목록의 한 줄: 루틴 항목 또는 캘린더 일정 */
+type TodayEntry =
+  | { kind: "routine"; key: string; start: number; item: RoutineItem }
+  | { kind: "calendar"; key: string; start: number; event: TodayCalendarEvent };
+
+/** 캘린더 상태: off(연동 꺼짐) / ok / noPermission(켜져 있는데 권한 없음) */
+type CalendarState = "off" | "ok" | "noPermission";
 
 export default function TodayScreen() {
   const db = useSQLiteContext();
+  const { colors } = useTheme();
 
   // ── 시간 ─────────────────────────────────────────────────
   // now 는 매 분 바뀐다 → 화면이 다시 그려지며 "진행 중" 강조가 자동으로 옮겨간다
@@ -45,30 +62,117 @@ export default function TodayScreen() {
   const [doneIds, setDoneIds] = useState<Set<number>>(new Set());
   // 짧은계획 '지금 집중' 카드 (진행중인 것 중 가장 최근 1개)
   const [focusPlan, setFocusPlan] = useState<Plan | null>(null);
+  // 캘린더 일정 (설정에서 연동을 켰을 때만)
+  const [calendarState, setCalendarState] = useState<CalendarState>("off");
+  const [events, setEvents] = useState<TodayCalendarEvent[]>([]);
+  const [routineOnly, setRoutineOnly] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
-  // 화면이 보일 때마다 + "날짜가 바뀌었을 때" 다시 불러온다.
-  // dateKey 가 의존성 배열에 있으므로, 앱을 켜 둔 채 자정이 지나면 새 요일의 루틴으로 바뀐다.
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      (async () => {
-        const todayRoutine = await getRoutineForDay(db, dayOfWeek);
-        const todayItems = todayRoutine ? await listItems(db, todayRoutine.id) : [];
-        const done = await listCompletedItemIds(db, dateKey);
-        const focus = await getFocusPlan(db);
-        if (!active) return;
+  /**
+   * 오늘 화면에 필요한 것을 모두 불러온다.
+   * 불러온 값을 바로 넣지 않고 "반영 함수"를 돌려준다 → 그새 화면이 사라졌으면 호출하지 않으면 된다.
+   * @param forceCalendar true 면 캘린더 캐시를 무시 (당겨서 새로고침)
+   */
+  const fetchAll = useCallback(
+    async (forceCalendar: boolean) => {
+      const todayRoutine = await getRoutineForDay(db, dayOfWeek);
+      const todayItems = todayRoutine ? await listItems(db, todayRoutine.id) : [];
+      const done = await listCompletedItemIds(db, dateKey);
+      const focus = await getFocusPlan(db);
+      const onlyRoutine = await getSetting(db, "today.routineOnly");
+
+      // 캘린더는 실패해도 루틴 화면은 그대로 보여야 하므로 따로 감싼다
+      let calState: CalendarState = "off";
+      let dayEvents: TodayCalendarEvent[] = [];
+      if (await getSetting(db, "calendar.enabled")) {
+        try {
+          if ((await getCalendarPermission()) !== "granted") {
+            calState = "noPermission";
+          } else {
+            const ids = await getSetting(db, "calendar.ids");
+            dayEvents = await loadDayEvents(dateKey, ids, forceCalendar);
+            calState = "ok";
+          }
+        } catch (e) {
+          console.warn("[캘린더] 일정 불러오기 실패", e);
+          calState = "ok"; // 일정만 비운 채로 보여 준다
+        }
+      }
+
+      return () => {
         setRoutine(todayRoutine);
         setItems(todayItems);
         setDoneIds(done);
         setFocusPlan(focus);
+        setRoutineOnly(onlyRoutine);
+        setCalendarState(calState);
+        setEvents(dayEvents);
         setLoaded(true);
+      };
+    },
+    [db, dayOfWeek, dateKey],
+  );
+
+  // 화면이 보일 때마다 + "날짜가 바뀌었을 때" 다시 불러온다.
+  // dateKey 가 의존성 배열에 있으므로, 앱을 켜 둔 채 자정이 지나면 새 요일의 루틴으로 바뀐다.
+  // 캘린더는 캐시를 쓰므로 화면에 들어올 때마다 기기 캘린더를 다시 읽지는 않는다.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      (async () => {
+        const apply = await fetchAll(false);
+        if (active) apply();
       })();
       return () => {
         active = false;
       };
-    }, [db, dayOfWeek, dateKey]),
+    }, [fetchAll]),
   );
+
+  /** 당겨서 새로고침: 캘린더 캐시를 무시하고 전부 다시 읽는다 */
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const apply = await fetchAll(true);
+      apply();
+    } catch (e) {
+      Alert.alert("새로고침하지 못했어요", String(e));
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  /** 전체 / 루틴만 전환 (앱을 다시 켜도 유지) */
+  const changeRoutineOnly = (next: boolean) => {
+    setRoutineOnly(next);
+    setSetting(db, "today.routineOnly", next).catch((e) =>
+      console.warn("[설정] 보기 방식 저장 실패", e),
+    );
+  };
+
+  const showCalendar = calendarState !== "off" && !routineOnly;
+  const allDayEvents = showCalendar ? events.filter((e) => e.allDay) : [];
+
+  // 루틴 항목과 시간 있는 일정을 시작 시각 순으로 합친다 (같은 시각이면 루틴이 먼저)
+  const entries = useMemo<TodayEntry[]>(() => {
+    const list: TodayEntry[] = items.map((item) => ({
+      kind: "routine",
+      key: `r${item.id}`,
+      start: item.startMinute,
+      item,
+    }));
+    if (showCalendar) {
+      for (const event of events) {
+        if (event.allDay) continue;
+        list.push({ kind: "calendar", key: `c${event.id}`, start: event.startMinute, event });
+      }
+    }
+    return list.sort(
+      (a, b) =>
+        a.start - b.start || (a.kind === b.kind ? 0 : a.kind === "routine" ? -1 : 1),
+    );
+  }, [items, events, showCalendar]);
 
   /**
    * 완료 체크 토글 — "낙관적 업데이트(optimistic update)"
@@ -97,13 +201,42 @@ export default function TodayScreen() {
   // 첫 로딩 중에는 아무것도 그리지 않는다 (빈 상태 안내가 깜빡 보이는 것 방지)
   if (!loaded) return <Screen>{null}</Screen>;
 
-  // T-5: 오늘 요일에 배정된 루틴이 없음
-  if (!routine) {
+  // 연동이 켜져 있을 때만 전체 / 루틴만 전환 칩을 보여 준다
+  const viewToggle =
+    calendarState !== "off" ? (
+      <View style={styles.viewToggle}>
+        <Chip label="전체" selected={!routineOnly} onPress={() => changeRoutineOnly(false)} />
+        <Chip label="루틴만" selected={routineOnly} onPress={() => changeRoutineOnly(true)} />
+      </View>
+    ) : null;
+
+  // 연동은 켜져 있는데 권한이 사라진 경우: 일정은 빼고 안내 한 줄
+  const calendarNotice =
+    showCalendar && calendarState === "noPermission" ? (
+      <Pressable onPress={() => router.push("/settings")} style={styles.notice}>
+        <ThemedText variant="caption" style={{ color: colors.danger }}>
+          캘린더 권한이 없어 일정을 불러오지 못했어요. 설정에서 허용해 주세요.
+        </ThemedText>
+      </Pressable>
+    ) : null;
+
+  const refreshControl = (
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      colors={[colors.primary]}
+      tintColor={colors.primary}
+    />
+  );
+
+  // T-5: 오늘 요일에 배정된 루틴도 없고, 보여 줄 캘린더 일정도 없음
+  if (!routine && (!showCalendar || events.length === 0)) {
     return (
       <Screen>
-        <TodayHeader dateLabel={formatDateLabel(now)} />
+        <TodayHeader dateLabel={formatDateLabel(now)} right={viewToggle} />
         <FocusPlanCard plan={focusPlan} />
         <NotificationBanner />
+        {calendarNotice}
         <EmptyState
           message={"오늘 요일에 배정된 루틴이 없어요.\n루틴을 만들어 볼까요?"}
           actionLabel="루틴 만들기"
@@ -119,44 +252,62 @@ export default function TodayScreen() {
     <Screen>
       <TodayHeader
         dateLabel={formatDateLabel(now)}
-        routineName={routine.name}
+        routineName={routine?.name}
+        // 완료 개수는 루틴 항목만 센다 (캘린더 일정은 체크하지 않으므로)
         progress={items.length > 0 ? `${doneCount} / ${items.length} 완료` : undefined}
+        right={viewToggle}
       />
       <FocusPlanCard plan={focusPlan} />
       <NotificationBanner />
+      {calendarNotice}
 
       <FlatList
-        data={items}
-        keyExtractor={(it) => String(it.id)}
+        data={entries}
+        keyExtractor={(e) => e.key}
         contentContainerStyle={styles.list}
+        refreshControl={refreshControl}
         // nowMinute·doneIds 는 data 가 아니라서, 바뀌었다고 FlatList 에 알려줘야 다시 그린다
         extraData={{ nowMinute, doneIds }}
+        ListHeaderComponent={<AllDayEvents events={allDayEvents} />}
         ListEmptyComponent={
-          <EmptyState
-            message={"이 루틴에 아직 항목이 없어요."}
-            actionLabel="항목 추가"
-            onAction={() =>
-              router.push({
-                pathname: "/item-form",
-                params: { routineId: String(routine.id) },
-              })
-            }
-          />
+          routine ? (
+            <EmptyState
+              message={"이 루틴에 아직 항목이 없어요."}
+              actionLabel="항목 추가"
+              onAction={() =>
+                router.push({
+                  pathname: "/item-form",
+                  params: { routineId: String(routine.id) },
+                })
+              }
+            />
+          ) : undefined
         }
-        renderItem={({ item }) => (
-          <TodayItemRow
-            item={item}
-            done={doneIds.has(item.id)}
-            current={isInProgress(item.startMinute, item.durationMin, nowMinute)}
-            onToggle={() => toggleDone(item.id)}
-            onLongPress={() =>
-              router.push({
-                pathname: "/item-form",
-                params: { routineId: String(item.routineId), id: String(item.id) },
-              })
-            }
-          />
-        )}
+        renderItem={({ item: entry }) =>
+          entry.kind === "calendar" ? (
+            <CalendarEventRow
+              event={entry.event}
+              current={isInProgress(
+                entry.event.startMinute,
+                entry.event.endMinute - entry.event.startMinute,
+                nowMinute,
+              )}
+            />
+          ) : (
+            <TodayItemRow
+              item={entry.item}
+              done={doneIds.has(entry.item.id)}
+              current={isInProgress(entry.item.startMinute, entry.item.durationMin, nowMinute)}
+              onToggle={() => toggleDone(entry.item.id)}
+              onLongPress={() =>
+                router.push({
+                  pathname: "/item-form",
+                  params: { routineId: String(entry.item.routineId), id: String(entry.item.id) },
+                })
+              }
+            />
+          )
+        }
       />
     </Screen>
   );
@@ -168,20 +319,26 @@ function TodayHeader({
   dateLabel,
   routineName,
   progress,
+  right,
 }: {
   dateLabel: string;
   routineName?: string;
   progress?: string;
+  /** 오른쪽 요소 (전체/루틴만 전환 칩) */
+  right?: ReactNode;
 }) {
   return (
     <View style={styles.header}>
-      <ThemedText variant="title">{dateLabel}</ThemedText>
-      {routineName && (
-        <ThemedText muted>
-          {routineName}
-          {progress ? ` · ${progress}` : ""}
-        </ThemedText>
-      )}
+      <View style={styles.headerText}>
+        <ThemedText variant="title">{dateLabel}</ThemedText>
+        {routineName && (
+          <ThemedText muted>
+            {routineName}
+            {progress ? ` · ${progress}` : ""}
+          </ThemedText>
+        )}
+      </View>
+      {right}
     </View>
   );
 }
@@ -255,7 +412,15 @@ function TodayItemRow({
 }
 
 const styles = StyleSheet.create({
-  header: { gap: spacing.xs, marginBottom: spacing.lg },
+  header: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  headerText: { flex: 1, gap: spacing.xs },
+  viewToggle: { flexDirection: "row", gap: spacing.xs },
+  notice: { marginBottom: spacing.md },
   list: { gap: spacing.md, paddingBottom: spacing.lg, flexGrow: 1 },
   card: {
     flexDirection: "row",
