@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-export const LATEST_VERSION = 3;
+export const LATEST_VERSION = 4;
 
 export async function migrateDb(db: SQLiteDatabase) {
   // 연결 설정은 트랜잭션 "밖"에서 실행해야 합니다 (공식 문서 권장)
@@ -83,7 +83,37 @@ export async function migrateDb(db: SQLiteDatabase) {
         );
       `);
     }
-    // 나중에 바꿀 때는 여기에 if (current < 4) { ... } 를 덧붙입니다
+    if (current < 4) {
+      // 짧은계획 → "지금 목표" 한 줄로 단순화. 진행중인 가장 최근 계획을 목표로 옮기고 표를 지운다
+      await db.execAsync(`
+        INSERT OR REPLACE INTO app_setting (key, value)
+          SELECT 'today.goal', json_quote(title) FROM plan
+          WHERE status = 'in_progress'
+          ORDER BY updated_at DESC, id DESC LIMIT 1;
+        DROP TABLE plan;
+
+        CREATE TABLE todo_group (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          name       TEXT    NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE todo (
+          id         INTEGER PRIMARY KEY AUTOINCREMENT,
+          group_id   INTEGER NOT NULL REFERENCES todo_group(id) ON DELETE CASCADE,
+          title      TEXT    NOT NULL,
+          done       INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          done_at    INTEGER
+        );
+        CREATE INDEX idx_todo_group ON todo(group_id);
+      `);
+      await db.runAsync(
+        "INSERT INTO todo_group (name, created_at) VALUES (?, ?)",
+        "기본",
+        Date.now(),
+      );
+    }
+    // 나중에 바꿀 때는 여기에 if (current < 5) { ... } 를 덧붙입니다
     await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION}`);
   });
 }

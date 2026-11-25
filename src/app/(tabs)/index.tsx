@@ -7,7 +7,7 @@ import { Card } from "@/components/card";
 import { CheckCircle } from "@/components/check-circle";
 import { Chip } from "@/components/chip";
 import { EmptyState } from "@/components/empty-state";
-import { FocusPlanCard } from "@/components/focus-plan-card";
+import { GoalCard } from "@/components/goal-card";
 import { NotificationBanner } from "@/components/notification-banner";
 import { Screen } from "@/components/screen";
 import { ThemedText } from "@/components/themed-text";
@@ -17,10 +17,9 @@ import {
   setCompleted,
 } from "@/db/repositories/completion-repo";
 import { listItems } from "@/db/repositories/item-repo";
-import { getFocusPlan } from "@/db/repositories/plan-repo";
 import { getRoutineForDay } from "@/db/repositories/routine-repo";
 import { getSetting, setSetting } from "@/db/repositories/setting-repo";
-import type { Plan, Routine, RoutineItem } from "@/db/types";
+import type { Routine, RoutineItem } from "@/db/types";
 import { useNow } from "@/hooks/use-now";
 import { ROUTINE_PALETTE } from "@/theme/colors";
 import { radius, spacing } from "@/theme/tokens";
@@ -69,8 +68,6 @@ export default function TodayScreen() {
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [items, setItems] = useState<RoutineItem[]>([]);
   const [doneIds, setDoneIds] = useState<Set<number>>(new Set());
-  // 짧은계획 '지금 집중' 카드 (진행중인 것 중 가장 최근 1개)
-  const [focusPlan, setFocusPlan] = useState<Plan | null>(null);
   // 캘린더 일정 (설정에서 연동을 켰을 때만)
   const [calendarState, setCalendarState] = useState<CalendarState>("off");
   const [events, setEvents] = useState<TodayCalendarEvent[]>([]);
@@ -91,7 +88,6 @@ export default function TodayScreen() {
       const todayRoutine = await getRoutineForDay(db, dayOfWeek);
       const todayItems = todayRoutine ? await listItems(db, todayRoutine.id) : [];
       const done = await listCompletedItemIds(db, dateKey);
-      const focus = await getFocusPlan(db);
       const onlyRoutine = await getSetting(db, "today.routineOnly");
 
       // 캘린더는 실패해도 루틴 화면은 그대로 보여야 하므로 따로 감싼다
@@ -116,7 +112,6 @@ export default function TodayScreen() {
         setRoutine(todayRoutine);
         setItems(todayItems);
         setDoneIds(done);
-        setFocusPlan(focus);
         if (routineOnlyVersion.current === version) setRoutineOnly(onlyRoutine);
         setCalendarState(calState);
         setEvents(dayEvents);
@@ -260,7 +255,7 @@ export default function TodayScreen() {
     return (
       <Screen>
         <TodayHeader dateLabel={formatDateLabel(now)} right={viewToggle} />
-        <FocusPlanCard plan={focusPlan} />
+        <GoalCard />
         <NotificationBanner />
         {calendarNotice}
         {/* 빈 화면에서도 당겨서 새로고침할 수 있게 ScrollView 로 감싼다 */}
@@ -286,7 +281,7 @@ export default function TodayScreen() {
         progress={items.length > 0 ? `${doneCount} / ${items.length} 완료` : undefined}
         right={viewToggle}
       />
-      <FocusPlanCard plan={focusPlan} />
+      <GoalCard />
       <NotificationBanner />
       {calendarNotice}
 

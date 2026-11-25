@@ -47,41 +47,37 @@ export type DiaryEntry = {
 
 export type DiaryEntryInput = Pick<DiaryEntry, "date" | "title" | "content">;
 
-/** 짧은계획 상태: 진행중 / 완료 / 후속작업 */
-export type PlanStatus = "in_progress" | "done" | "follow_up";
-
-export const PLAN_STATUSES: readonly PlanStatus[] = ["in_progress", "done", "follow_up"];
-
-export const PLAN_STATUS_LABEL: Record<PlanStatus, string> = {
-  in_progress: "진행중",
-  done: "완료",
-  follow_up: "후속작업",
-};
-
-export type Plan = {
+/** ToDo 그룹 하나와 그 안의 할 일 */
+export type TodoGroup = {
   id: number;
-  category: string; // 비어 있을 수 있음
-  title: string; // 할 일 (필수)
-  method: string; // 진행 방법
-  result: string; // 결과
-  status: PlanStatus;
+  name: string;
   createdAt: number;
-  updatedAt: number;
 };
 
-export type PlanInput = Pick<Plan, "category" | "title" | "method" | "result" | "status">;
+export type Todo = {
+  id: number;
+  groupId: number;
+  title: string;
+  done: boolean;
+  createdAt: number;
+  doneAt: number | null;
+};
 
 /* ===== Row 타입 (DB 컬럼 그대로, snake_case) ===== */
 
-export type PlanRow = {
+export type TodoGroupRow = {
   id: number;
-  category: string;
-  title: string;
-  method: string;
-  result: string;
-  status: string;
+  name: string;
   created_at: number;
-  updated_at: number;
+};
+
+export type TodoRow = {
+  id: number;
+  group_id: number;
+  title: string;
+  done: number; // 0 | 1
+  created_at: number;
+  done_at: number | null;
 };
 
 export type RoutineRow = {
@@ -164,19 +160,17 @@ export function toDiaryEntry(row: DiaryEntryRow): DiaryEntry {
   };
 }
 
-function toPlanStatus(value: string): PlanStatus {
-  return PLAN_STATUSES.find((s) => s === value) ?? "in_progress";
+export function toTodoGroup(row: TodoGroupRow): TodoGroup {
+  return { id: row.id, name: row.name, createdAt: row.created_at };
 }
 
-export function toPlan(row: PlanRow): Plan {
+export function toTodo(row: TodoRow): Todo {
   return {
     id: row.id,
-    category: row.category,
+    groupId: row.group_id,
     title: row.title,
-    method: row.method,
-    result: row.result,
-    status: toPlanStatus(row.status),
+    done: row.done === 1,
     createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    doneAt: row.done_at,
   };
 }

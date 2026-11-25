@@ -8,6 +8,7 @@ export type SettingValues = {
   "calendar.enabled": boolean; // 캘린더 일정 보기
   "calendar.ids": string[]; // 보여 줄 캘린더 ID 목록
   "today.routineOnly": boolean; // 오늘 화면에서 루틴만 보기
+  "today.goal": string; // 오늘 화면의 "지금 목표" 한 줄 (비어 있으면 없음)
 };
 
 export type SettingKey = keyof SettingValues;
@@ -16,6 +17,7 @@ const DEFAULTS: SettingValues = {
   "calendar.enabled": false,
   "calendar.ids": [],
   "today.routineOnly": false,
+  "today.goal": "",
 };
 
 export async function getSetting<K extends SettingKey>(

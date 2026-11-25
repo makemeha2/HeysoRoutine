@@ -32,9 +32,9 @@ export default function RootLayout() {
           <Stack.Screen name="routine-form" options={{ presentation: "modal" }} />
           <Stack.Screen name="item-form" options={{ presentation: "modal" }} />
           <Stack.Screen name="diary-form" options={{ presentation: "modal" }} />
-          <Stack.Screen name="plan-form" options={{ presentation: "modal" }} />
           {/* 설정은 모달이 아니라 일반 화면으로 쌓는다 (뒤로 가기로 돌아옴) */}
           <Stack.Screen name="settings" options={{ title: "설정" }} />
+          <Stack.Screen name="todo-group-form" options={{ presentation: "modal" }} />
         </Stack>
       </DatabaseProvider>
     </ThemeProvider>

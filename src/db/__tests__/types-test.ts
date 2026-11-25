@@ -1,5 +1,5 @@
 import { DEFAULT_ROUTINE_COLOR } from "@/theme/colors";
-import { toPlan, toRoutineItem, type PlanRow, type RoutineItemRow } from "../types";
+import { toRoutineItem, toTodo, type RoutineItemRow } from "../types";
 
 describe("toRoutineItem (DB 행 → 앱 형식)", () => {
   const row: RoutineItemRow = {
@@ -40,23 +40,11 @@ describe("toRoutineItem (DB 행 → 앱 형식)", () => {
   });
 });
 
-describe("toPlan", () => {
-  const row: PlanRow = {
-    id: 1,
-    category: "학습",
-    title: "플러그인 정리",
-    method: "",
-    result: "",
-    status: "done",
-    created_at: 100,
-    updated_at: 200,
-  };
-
-  test("알려진 상태는 그대로", () => {
-    expect(toPlan(row)).toMatchObject({ status: "done", createdAt: 100, updatedAt: 200 });
-  });
-
-  test("모르는 상태는 '진행중' 으로", () => {
-    expect(toPlan({ ...row, status: "archived" }).status).toBe("in_progress");
-  });
+test("toTodo: 0/1 을 boolean 으로, 완료 시각은 그대로", () => {
+  expect(
+    toTodo({ id: 1, group_id: 2, title: "우유", done: 1, created_at: 10, done_at: 20 }),
+  ).toEqual({ id: 1, groupId: 2, title: "우유", done: true, createdAt: 10, doneAt: 20 });
+  expect(
+    toTodo({ id: 1, group_id: 2, title: "우유", done: 0, created_at: 10, done_at: null }).done,
+  ).toBe(false);
 });

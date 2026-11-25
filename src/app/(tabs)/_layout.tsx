@@ -46,11 +46,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="plans"
+        name="todo"
         options={{
-          title: "짧은계획",
+          title: "ToDo",
           tabBarIcon: ({ color, size }) => (
-            <TabIcon ios="flag" android="flag" color={color} size={size} />
+            <TabIcon ios="checkmark.square" android="check_box" color={color} size={size} />
           ),
         }}
       />
