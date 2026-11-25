@@ -4,7 +4,7 @@ import { useTheme } from "@/theme/use-theme";
 import { GOAL_MAX_LENGTH, normalizeGoal } from "@/utils/goal";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Card } from "./card";
 import { TextField } from "./text-field";
@@ -22,6 +22,8 @@ export function GoalCard() {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // 키보드의 완료를 누르면 곧이어 blur 도 온다 → 같은 내용을 두 번 저장하지 않도록 표시
+  const submittedRef = useRef(false);
 
   // 백업을 불러오고 돌아오는 경우도 있으므로 화면이 보일 때마다 읽는다
   useFocusEffect(
@@ -66,8 +68,15 @@ export function GoalCard() {
           maxLength={GOAL_MAX_LENGTH}
           returnKeyType="done"
           autoFocus={editing}
-          onSubmitEditing={() => save(draft)}
+          onSubmitEditing={() => {
+            submittedRef.current = true;
+            save(draft);
+          }}
           onBlur={() => {
+            if (submittedRef.current) {
+              submittedRef.current = false;
+              return;
+            }
             // 다른 곳을 눌러 키보드가 닫혀도, 적은 내용이 있으면 저장한다
             const next = normalizeGoal(draft);
             if (next && next !== goal) save(next);

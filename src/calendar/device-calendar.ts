@@ -123,17 +123,28 @@ export async function loadDayEvents(
   return events;
 }
 
+/** 캘린더 앱으로 열기 결과 */
+export type OpenEventResult = "opened" | "noApp" | "notFound";
+
 /**
  * 폰에 설치된 캘린더 앱(구글 캘린더, 삼성 캘린더 등)으로 일정을 연다.
- * @returns 열었으면 true. 열 수 있는 앱이 없거나 일정을 찾지 못하면 false
+ *  - notFound: 불러온 뒤 일정이 지워졌거나 권한이 없어 일정을 찾지 못함
+ *  - noApp: 일정은 있지만 열 수 있는 캘린더 앱이 없음
  */
-export async function openEventInCalendarApp(eventId: string): Promise<boolean> {
+export async function openEventInCalendarApp(eventId: string): Promise<OpenEventResult> {
+  let event: Awaited<ReturnType<typeof Calendar.ExpoCalendarEvent.get>>;
   try {
-    const event = await Calendar.ExpoCalendarEvent.get(eventId);
+    event = await Calendar.ExpoCalendarEvent.get(eventId);
+    if (!event) return "notFound";
+  } catch (e) {
+    console.warn("[캘린더] 일정을 찾지 못함", e);
+    return "notFound";
+  }
+  try {
     await event.openInCalendar();
-    return true;
+    return "opened";
   } catch (e) {
     console.warn("[캘린더] 캘린더 앱으로 열지 못함", e);
-    return false;
+    return "noApp";
   }
 }

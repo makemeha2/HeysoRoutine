@@ -2,6 +2,7 @@ import type { TodayCalendarEvent } from "@/calendar/device-calendar";
 import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { minuteToLabel } from "@/utils/date";
+import { useState } from "react";
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppButton } from "./app-button";
 import { ThemedText } from "./themed-text";
@@ -37,6 +38,9 @@ export function CalendarEventSheet({
   onClose: () => void;
 }) {
   const { colors } = useTheme();
+  // 닫힐 때(event → null) 내용이 먼저 사라져 빈 상자가 흐려지지 않도록, 마지막 일정을 붙잡아 둔다
+  const [shown, setShown] = useState<TodayCalendarEvent | null>(event);
+  if (event && event !== shown) setShown(event);
 
   return (
     <Modal visible={event !== null} transparent animationType="fade" onRequestClose={onClose}>
@@ -45,23 +49,23 @@ export function CalendarEventSheet({
           style={[styles.sheet, { backgroundColor: colors.surface }]}
           onPress={(e) => e.stopPropagation()}
         >
-          {event && (
+          {shown && (
             <>
               <View style={styles.titleRow}>
-                <View style={[styles.dot, { backgroundColor: event.color ?? colors.textMuted }]} />
+                <View style={[styles.dot, { backgroundColor: shown.color ?? colors.textMuted }]} />
                 <ThemedText variant="subtitle" style={styles.title}>
-                  {event.title}
+                  {shown.title}
                 </ThemedText>
               </View>
               <ThemedText muted>
-                {event.allDay
+                {shown.allDay
                   ? "종일"
-                  : `${minuteToLabel(event.startMinute)} – ${endLabel(event.endMinute)}`}
+                  : `${minuteToLabel(shown.startMinute)} – ${endLabel(shown.endMinute)}`}
               </ThemedText>
-              {event.location ? <ThemedText>📍 {event.location}</ThemedText> : null}
-              {event.notes ? (
+              {shown.location ? <ThemedText>📍 {shown.location}</ThemedText> : null}
+              {shown.notes ? (
                 <ScrollView style={styles.notes}>
-                  <ThemedText muted>{event.notes}</ThemedText>
+                  <ThemedText muted>{shown.notes}</ThemedText>
                 </ScrollView>
               ) : null}
 

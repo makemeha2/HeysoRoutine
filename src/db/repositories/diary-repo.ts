@@ -6,15 +6,7 @@ import {
   type DiaryEntryRow,
 } from "../types";
 
-/** 최신 날짜가 위, 같은 날이면 나중에 쓴 글이 위 (D-2) */
-export async function listEntries(db: SQLiteDatabase): Promise<DiaryEntry[]> {
-  const rows = await db.getAllAsync<DiaryEntryRow>(
-    "SELECT * FROM diary_entry ORDER BY date DESC, created_at DESC",
-  );
-  return rows.map(toDiaryEntry);
-}
-
-/** 한 달치 일기 (정렬은 listEntries 와 같다). start 이상 end 미만, "YYYY-MM-DD" 문자열 비교 */
+/** 기간 안의 일기 (최신 날짜가 위, 같은 날이면 나중에 쓴 글이 위). start 이상 end 미만, "YYYY-MM-DD" 문자열 비교 */
 export async function listEntriesInRange(
   db: SQLiteDatabase,
   start: string,

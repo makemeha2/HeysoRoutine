@@ -81,8 +81,14 @@ export default function TodayScreen() {
 
   /** 일정을 누르면 캘린더 앱으로 열고, 열 수 없으면 앱 안 상세 창을 띄운다 */
   const openEvent = async (event: TodayCalendarEvent) => {
-    const opened = await openEventInCalendarApp(event.eventId);
-    if (!opened) setSheetEvent(event);
+    const result = await openEventInCalendarApp(event.eventId);
+    if (result === "noApp") setSheetEvent(event);
+    else if (result === "notFound") {
+      Alert.alert(
+        "일정을 찾지 못했어요",
+        "그사이 일정이 바뀌었을 수 있어요. 아래로 당겨서 새로고침해 주세요.",
+      );
+    }
   };
   // 불러오는 도중에 사용자가 보기 전환을 누르면, 늦게 도착한 옛 값으로 되돌리지 않도록 표시해 둔다
   const routineOnlyVersion = useRef(0);

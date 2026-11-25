@@ -38,6 +38,8 @@ export function MonthBar({
       <ArrowButton label="›" a11y="다음 달" onPress={() => onChange(shiftMonth(month, 1))} />
 
       <MonthPickerModal
+        // 달이 바뀌면 새로 만들어 연도 선택을 그 달의 연도로 되돌린다
+        key={month}
         visible={pickerOpen}
         month={month}
         onClose={() => setPickerOpen(false)}
@@ -92,16 +94,21 @@ function MonthPickerModal({
   const current = monthParts(month);
   const [year, setYear] = useState(current.year);
 
+  // 연도만 넘겨 보고 닫았으면, 다음에 열 때는 보고 있는 달의 연도에서 시작한다
+  const close = () => {
+    setYear(current.year);
+    onClose();
+  };
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onClose} // Android 뒤로 가기
-      onShow={() => setYear(current.year)} // 열 때마다 지금 보고 있는 연도에서 시작
+      onRequestClose={close} // Android 뒤로 가기
     >
       {/* 바깥(어두운 부분)을 누르면 닫힌다 */}
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="닫기">
+      <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="닫기">
         {/* 안쪽을 눌렀을 때는 닫히지 않도록 이벤트를 여기서 멈춘다 */}
         <Pressable
           style={[styles.sheet, { backgroundColor: colors.surface }]}

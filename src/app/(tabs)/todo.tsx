@@ -21,6 +21,7 @@ import { sortTodos } from "@/utils/todo-sort";
 import { router, useFocusEffect } from "expo-router";
 import { useBottomTabBarHeight } from "expo-router/tabs";
 import { useSQLiteContext } from "expo-sqlite";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -39,10 +40,14 @@ export default function TodoScreen() {
   const [draft, setDraft] = useState("");
 
   // 아래 입력 줄을 키보드 바로 위에 띄우기 위한 여백.
-  // 키보드는 탭 바까지 덮으므로, 탭 바 높이만큼은 빼 준다
+  //  - Android 가 알려 주는 키보드 높이는 아래 내비게이션 바 높이를 이미 뺀 값이고,
+  //  - 탭 바 높이에는 내비게이션 바 높이가 들어 있다.
+  //  → 화면 맨 아래 기준 키보드 높이(키보드 + 내비게이션 바)에서 탭 바 높이를 뺀다
   const keyboardHeight = useKeyboardHeight();
   const tabBarHeight = useBottomTabBarHeight();
-  const keyboardInset = Math.max(0, keyboardHeight - tabBarHeight);
+  const insets = useSafeAreaInsets();
+  const keyboardInset =
+    keyboardHeight > 0 ? Math.max(0, keyboardHeight + insets.bottom - tabBarHeight) : 0;
 
   const reload = useCallback(async () => {
     const list = await listGroupsWithTodos(db);
@@ -75,7 +80,7 @@ export default function TodoScreen() {
 
   const failed = (e: unknown) => {
     Alert.alert("저장하지 못했어요", String(e));
-    reload();
+    reload().catch((err) => console.warn("[ToDo] 다시 불러오기 실패", err));
   };
 
   const toggle = async (todo: Todo) => {
@@ -109,8 +114,18 @@ export default function TodoScreen() {
     }
   };
 
+  /** 그룹에 할 일 하나 추가 (DB 저장 후 화면에 붙인다) */
+  const addTitle = async (groupId: number, title: string) => {
+    try {
+      const todo = await addTodo(db, groupId, title);
+      updateTodos(groupId, (list) => [...list, todo]);
+    } catch (e) {
+      failed(e);
+    }
+  };
+
   /** 입력 줄에서 완료: 적은 게 있으면 추가하고 입력 줄은 열어 둔다 (연속으로 적기) */
-  const submitDraft = async (keepOpen: boolean) => {
+  const submitDraft = (keepOpen: boolean) => {
     const title = draft.trim();
     const target = addingTo;
     if (!target || !title) {
@@ -119,12 +134,15 @@ export default function TodoScreen() {
     }
     setDraft("");
     if (!keepOpen) setAddingTo(null);
-    try {
-      const todo = await addTodo(db, target.id, title);
-      updateTodos(target.id, (list) => [...list, todo]);
-    } catch (e) {
-      failed(e);
-    }
+    addTitle(target.id, title);
+  };
+
+  /** 그룹의 [+]: 다른 그룹에 적던 내용이 있으면 먼저 그 그룹에 추가해 두고 옮긴다 */
+  const startAdding = (group: TodoGroup) => {
+    const pending = draft.trim();
+    if (addingTo && pending) addTitle(addingTo.id, pending);
+    setDraft("");
+    setAddingTo(group);
   };
 
   const openGroupMenu = (entry: TodoGroupWithTodos) => {
@@ -194,10 +212,7 @@ export default function TodoScreen() {
             key={entry.group.id}
             entry={entry}
             adding={addingTo?.id === entry.group.id}
-            onAdd={() => {
-              setDraft("");
-              setAddingTo(entry.group);
-            }}
+            onAdd={() => startAdding(entry.group)}
             onMenu={() => openGroupMenu(entry)}
             onClearDone={() => clearDone(entry.group.id)}
             onToggle={toggle}
@@ -219,6 +234,8 @@ export default function TodoScreen() {
             {addingTo.name}에 추가
           </ThemedText>
           <TextField
+            // 그룹을 바꾸면 입력칸을 새로 만들어 autoFocus 로 키보드를 다시 띄운다
+            key={addingTo.id}
             value={draft}
             onChangeText={setDraft}
             placeholder="할 일 입력 후 완료"
