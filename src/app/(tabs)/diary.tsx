@@ -1,13 +1,15 @@
 import { AppButton } from "@/components/app-button";
 import { Card } from "@/components/card";
 import { EmptyState } from "@/components/empty-state";
+import { MonthBar } from "@/components/month-picker";
 import { Screen } from "@/components/screen";
 import { ThemedText } from "@/components/themed-text";
-import { listEntries } from "@/db/repositories/diary-repo";
+import { listEntriesInRange } from "@/db/repositories/diary-repo";
 import type { DiaryEntry } from "@/db/types";
 import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { formatDiaryDate, formatEditedAt } from "@/utils/date";
+import { monthRange, toMonthKey, type MonthKey } from "@/utils/month";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useMemo, useState } from "react";
@@ -35,13 +37,17 @@ export default function DiaryScreen() {
   const { colors } = useTheme();
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // 보고 있는 달. 처음에는 이번 달
+  const [month, setMonth] = useState<MonthKey>(() => toMonthKey(new Date()));
 
-  // 편집 모달에서 저장/삭제하고 돌아오면 목록이 바뀌어 있어야 하므로 "포커스될 때마다" 불러온다
+  // 편집 모달에서 저장/삭제하고 돌아오면 목록이 바뀌어 있어야 하므로 "포커스될 때마다" 불러온다.
+  // 달을 바꿔도 다시 불러온다 (month 가 의존성에 있으므로)
   useFocusEffect(
     useCallback(() => {
       let active = true;
       (async () => {
-        const list = await listEntries(db);
+        const { start, end } = monthRange(month);
+        const list = await listEntriesInRange(db, start, end);
         if (!active) return;
         setEntries(list);
         setLoaded(true);
@@ -49,7 +55,7 @@ export default function DiaryScreen() {
       return () => {
         active = false;
       };
-    }, [db]),
+    }, [db, month]),
   );
 
   // entries 가 바뀔 때만 다시 묶는다 (매 렌더마다 계산하지 않도록)
@@ -57,11 +63,14 @@ export default function DiaryScreen() {
 
   const openNew = () => router.push("/diary-form");
 
+  const monthBar = <MonthBar month={month} onChange={setMonth} />;
+
   if (loaded && entries.length === 0) {
     return (
       <Screen>
+        {monthBar}
         <EmptyState
-          message={"아직 작성한 일기가 없어요.\n오늘 하루를 적어 볼까요?"}
+          message={"이 달에는 일기가 없어요.\n오늘 하루를 적어 볼까요?"}
           actionLabel="일기 쓰기"
           onAction={openNew}
         />
@@ -71,6 +80,7 @@ export default function DiaryScreen() {
 
   return (
     <Screen>
+      {monthBar}
       <SectionList
         sections={sections}
         keyExtractor={(e) => String(e.id)}
