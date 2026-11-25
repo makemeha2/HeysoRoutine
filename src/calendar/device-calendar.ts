@@ -1,5 +1,8 @@
 import * as Calendar from "expo-calendar";
+import * as IntentLauncher from "expo-intent-launcher";
+import { Platform } from "react-native";
 import { fromDateKey } from "@/utils/date";
+import { calendarViewIntent, VIEW_ACTION } from "./calendar-intent";
 import { allDayCovers, DAY_MINUTES, minuteInDay } from "./event-time";
 
 export { defaultCalendarIds } from "./event-time";
@@ -16,7 +19,9 @@ export type SelectableCalendar = {
 /** 오늘 화면에 보여 줄 일정 하나 (시각은 그날 0시 기준 "분") */
 export type TodayCalendarEvent = {
   id: string; // 반복 일정은 같은 id 가 여러 번 나올 수 있어 시작 시각을 붙여 고유하게 만든다
-  eventId: string; // 캘린더 앱으로 열 때 쓰는 원래 일정 ID
+  eventId: string; // 캘린더 앱으로 열 때 쓰는 원래 일정 ID (반복 일정은 회차끼리 같다)
+  startMs: number; // 이 회차의 실제 시작·끝 시각 (자르기 전). 캘린더 앱에서 이 회차를 열 때 쓴다
+  endMs: number;
   title: string;
   color: string | null;
   allDay: boolean;
@@ -109,6 +114,8 @@ export async function loadDayEvents(
       .map(({ e, start, end }) => ({
         id: `${e.id}@${start.getTime()}`,
         eventId: e.id,
+        startMs: start.getTime(),
+        endMs: end.getTime(),
         title: e.title || "(제목 없음)",
         color: colorById.get(e.calendarId) ?? null,
         allDay: e.allDay,
@@ -131,17 +138,32 @@ export type OpenEventResult = "opened" | "noApp" | "notFound";
  *  - notFound: 불러온 뒤 일정이 지워졌거나 권한이 없어 일정을 찾지 못함
  *  - noApp: 일정은 있지만 열 수 있는 캘린더 앱이 없음
  */
-export async function openEventInCalendarApp(eventId: string): Promise<OpenEventResult> {
+export async function openEventInCalendarApp(
+  target: Pick<TodayCalendarEvent, "eventId" | "startMs" | "endMs">,
+): Promise<OpenEventResult> {
   let event: Awaited<ReturnType<typeof Calendar.ExpoCalendarEvent.get>>;
   try {
-    event = await Calendar.ExpoCalendarEvent.get(eventId);
+    event = await Calendar.ExpoCalendarEvent.get(target.eventId);
     if (!event) return "notFound";
   } catch (e) {
     console.warn("[캘린더] 일정을 찾지 못함", e);
     return "notFound";
   }
   try {
-    await event.openInCalendar();
+    if (Platform.OS === "android") {
+      // event.openInCalendar() 는 회차 시각을 넘기지 못해 반복 일정이 첫 회차로 열린다.
+      // 그래서 같은 인텐트를 직접 보내면서 이 회차의 시작·끝 시각을 함께 넘긴다.
+      // 열 수 있는 앱이 없으면 곧바로 예외가 난다 → noApp.
+      // 성공하면 사용자가 캘린더 앱에서 돌아올 때에야 끝나므로, 잠깐만 기다려 실패 여부만 본다
+      const launch = IntentLauncher.startActivityAsync(
+        VIEW_ACTION,
+        calendarViewIntent(target.eventId, target.startMs, target.endMs),
+      );
+      launch.catch(() => {}); // 기다리기를 그만둔 뒤 늦게 난 오류가 처리 안 된 오류로 남지 않게
+      await Promise.race([launch, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    } else {
+      await event.openInCalendar();
+    }
     return "opened";
   } catch (e) {
     console.warn("[캘린더] 캘린더 앱으로 열지 못함", e);

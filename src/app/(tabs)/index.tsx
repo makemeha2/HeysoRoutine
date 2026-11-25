@@ -81,7 +81,7 @@ export default function TodayScreen() {
 
   /** 일정을 누르면 캘린더 앱으로 열고, 열 수 없으면 앱 안 상세 창을 띄운다 */
   const openEvent = async (event: TodayCalendarEvent) => {
-    const result = await openEventInCalendarApp(event.eventId);
+    const result = await openEventInCalendarApp(event);
     if (result === "noApp") setSheetEvent(event);
     else if (result === "notFound") {
       Alert.alert(
