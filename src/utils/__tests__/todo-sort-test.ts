@@ -8,14 +8,20 @@ const todo = (id: number, done: boolean, createdAt: number, doneAt: number | nul
 });
 
 describe("sortTodos", () => {
-  test("안 한 일이 먼저(만든 순), 끝낸 일은 아래(끝낸 순)", () => {
+  test("만든 순서대로, 체크 여부와 상관없이 자리가 그대로", () => {
     const sorted = sortTodos([
       todo(1, true, 100, 500),
       todo(2, false, 300),
       todo(3, true, 200, 400),
       todo(4, false, 50),
     ]);
-    expect(sorted.map((t) => t.id)).toEqual([4, 2, 3, 1]);
+    expect(sorted.map((t) => t.id)).toEqual([4, 1, 3, 2]);
+  });
+
+  test("체크해도 순서가 바뀌지 않는다", () => {
+    const before = [todo(1, false, 10), todo(2, false, 20), todo(3, false, 30)];
+    const after = before.map((t) => (t.id === 1 ? { ...t, done: true, doneAt: 99 } : t));
+    expect(sortTodos(after).map((t) => t.id)).toEqual(sortTodos(before).map((t) => t.id));
   });
 
   test("시각이 같으면 id 순", () => {
@@ -23,8 +29,8 @@ describe("sortTodos", () => {
   });
 
   test("원래 배열은 바꾸지 않는다", () => {
-    const list = [todo(1, true, 1, 2), todo(2, false, 1)];
+    const list = [todo(2, false, 2), todo(1, false, 1)];
     sortTodos(list);
-    expect(list.map((t) => t.id)).toEqual([1, 2]);
+    expect(list.map((t) => t.id)).toEqual([2, 1]);
   });
 });
