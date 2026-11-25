@@ -64,7 +64,7 @@ export function GoalCard() {
         <TextField
           value={draft}
           onChangeText={setDraft}
-          placeholder="지금 당장의 목표 한 가지"
+          placeholder="지금 당장 무엇을 할지 잊지 말아요."
           maxLength={GOAL_MAX_LENGTH}
           returnKeyType="done"
           autoFocus={editing}

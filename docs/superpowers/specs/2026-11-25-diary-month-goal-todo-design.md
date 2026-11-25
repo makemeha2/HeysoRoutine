@@ -1,12 +1,14 @@
 # 일기 월별 보기 · 캘린더 일정 열기 · 지금 목표 · ToDo 탭 설계
 
 ## 목적
+
 - **일기:** 일기가 쌓여도 원하는 달을 바로 찾아볼 수 있게 한다.
 - **캘린더 일정:** 오늘 화면에서 일정을 누르면 원래 캘린더 앱에서 자세히 보거나 고칠 수 있게 한다.
 - **짧은계획:** 기능이 무거웠다. "지금 당장의 목표" 한 줄로 줄여 오늘 화면에서 집중하게 한다.
 - **ToDo:** 오늘 할 일이나 당장 떠오른 일을 그룹별로 빠르게 적고, 체크하고, 지울 수 있게 한다. 기록은 남기지 않는다.
 
 ## 목표 / 하지 않을 것
+
 - 하지 않을 것
   - ToDo 기록·통계, 마감일, 알림, 순서 바꾸기(드래그)
   - 일기 검색
@@ -17,6 +19,7 @@
   - ToDo 를 적는 데 여러 번 눌러야 하는 것
 
 ## 접근 방식
+
 - **ToDo 화면: B. 전체 한 화면 (선택됨)**
   - 모든 그룹을 묶음으로 쭉 보여 준다. 전체를 한눈에 볼 수 있다.
   - A(그룹 칩으로 하나씩 보기)는 적기는 빠르지만 다른 그룹을 보려면 옮겨 다녀야 한다.
@@ -27,6 +30,7 @@
   - 값이 한 줄이라 새 테이블은 필요 없다.
 
 ## 데이터 — DB v4 (한 번의 마이그레이션)
+
 ```sql
 -- ① 진행중인 가장 최근 계획의 '할 일'을 지금 목표로 옮긴다 (없으면 아무것도 안 함)
 INSERT OR REPLACE INTO app_setting (key, value)
@@ -51,12 +55,14 @@ CREATE TABLE todo (
 CREATE INDEX idx_todo_group ON todo(group_id);
 INSERT INTO todo_group (name, created_at) VALUES ('기본', <마이그레이션 시각>);
 ```
+
 - `setting-repo` 에 `"today.goal": string`(기본값 `""`)을 추가한다.
 - 백업 검사표 `REQUIRED_TABLES[4] = [...V1, "app_setting", "todo_group", "todo"]`
   - v1~v3 백업은 메모리 사본에서 v4 로 올라간다. 이 과정에서 계획이 지금 목표로 옮겨진다.
   - 이 내용은 단위 테스트(버전마다 목록이 있는지)로 지킨다.
 
 ## 1. 일기 월별 보기 (`src/app/(tabs)/diary.tsx`)
+
 - 목록 위에 `‹  2026년 11월  ›` 줄을 둔다. 처음에는 이번 달이다.
   - 화면 상태로 `month: "YYYY-MM"` 를 들고 있다.
 - 조회: `listEntriesInMonth(db, month)` 는 `date >= 'YYYY-MM-01' AND date < 다음달-01` 조건을 쓰고, 정렬은 지금과 같다.
@@ -73,6 +79,7 @@ INSERT INTO todo_group (name, created_at) VALUES ('기본', <마이그레이션 
   - `formatMonthLabel(month)` → "2026년 11월"
 
 ## 2. 캘린더 일정 누르기 (`today-calendar.tsx`, `device-calendar.ts`)
+
 - `TodayCalendarEvent` 에 다음 필드를 추가한다.
   - `eventId`: 원래 일정 ID. 지금의 `id` 는 반복 회차를 구분하려고 시작 시각을 붙인 값이다.
   - `notes: string | null`
@@ -90,16 +97,18 @@ INSERT INTO todo_group (name, created_at) VALUES ('기본', <마이그레이션 
 - 확인은 개발 빌드나 APK 에서만 할 수 있다(Expo Go 미지원). 반복 일정이 회차로 열리는지, 일정 전체로 열리는지도 폰에서 확인한다.
 
 ## 3. 지금 목표 (짧은계획 대체)
+
 - **삭제할 파일:** `src/app/(tabs)/plans.tsx`, `src/app/plan-form.tsx`, `src/components/focus-plan-card.tsx`, `src/components/plan-status-badge.tsx`, `src/db/repositories/plan-repo.ts`
 - **같이 정리할 것:** `types.ts` 의 Plan 관련 코드와 그 테스트, 루트 Stack 의 `plan-form` 등록
 - 오늘 화면 맨 위(헤더 아래)에 `GoalCard` 를 둔다(`src/components/goal-card.tsx`).
-  - **목표가 없을 때:** 한 줄 입력칸(placeholder "지금 당장의 목표 한 가지")을 보여 준다. 키보드의 완료를 누르면 저장한다.
+  - **목표가 없을 때:** 한 줄 입력칸(placeholder "지금 당장 무엇을 할지 잊지 말아요.")을 보여 준다. 키보드의 완료를 누르면 저장한다.
   - **목표가 있을 때:** 카드에 "지금 목표" 라벨, 목표 문장, [완료] 버튼을 보여 준다.
     - 문장을 누르면 그 자리에서 입력칸으로 바뀐다.
     - [완료]를 누르면 `""` 로 저장하고 입력칸으로 돌아간다. 확인창은 띄우지 않는다. 기록이 없으니 지우는 비용이 작다.
   - 최대 80자. 앞뒤 공백은 정리한다.
 
 ## 4. ToDo 탭 (`src/app/(tabs)/todo.tsx`, 짧은계획 탭 자리)
+
 - **탭**
   - 제목 "ToDo"
   - 아이콘: iOS `checkmark.square`, Android/웹 `check_box`
@@ -127,6 +136,7 @@ INSERT INTO todo_group (name, created_at) VALUES ('기본', <마이그레이션 
 - 정렬은 순수 함수 `sortTodos(todos)` 로 만들고 테스트한다.
 
 ## 테스트 (Jest 단위)
+
 - `month.ts`
   - 연도 넘김: 2026-12 +1 → 2027-01, 2026-01 −1 → 2025-12
   - 범위, 표시 문구
@@ -135,10 +145,12 @@ INSERT INTO todo_group (name, created_at) VALUES ('기본', <마이그레이션 
 - `goal` 문구 정리 함수(공백 정리, 80자 제한)
 
 ## 구현 순서
+
 1. DB v4 + repo + 백업 검사표, 짧은계획 제거 + 지금 목표
 2. ToDo 탭과 그룹 모달
 3. 일기 월별 보기
 4. 캘린더 일정 열기와 상세 창
 
 ## 구현하면서 정할 것
+
 문구, 간격, 아이콘 크기는 기존 테마 토큰과 컴포넌트에 맞춘다.
