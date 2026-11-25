@@ -1,5 +1,8 @@
 import * as Calendar from "expo-calendar";
 import { fromDateKey } from "@/utils/date";
+import { allDayCovers, DAY_MINUTES, minuteInDay } from "./event-time";
+
+export { defaultCalendarIds } from "./event-time";
 
 /** 설정 화면의 캘린더 선택 목록 한 줄 */
 export type SelectableCalendar = {
@@ -20,8 +23,6 @@ export type TodayCalendarEvent = {
   endMinute: number; // 0 ~ 1440 (내일 끝나면 1440)
   location: string | null;
 };
-
-const DAY_MINUTES = 24 * 60;
 
 /** 권한 상태: granted(허용) / ask(물어볼 수 있음) / blocked(설정 앱에서만 바꿀 수 있음) */
 export type CalendarPermission = "granted" | "ask" | "blocked";
@@ -56,28 +57,6 @@ export async function listSelectableCalendars(): Promise<SelectableCalendar[]> {
         Number(b.isPrimary) - Number(a.isPrimary) ||
         a.title.localeCompare(b.title),
     );
-}
-
-/** 처음 연동을 켤 때 기본으로 고를 캘린더: 계정별 기본 캘린더, 없으면 전부 */
-export function defaultCalendarIds(calendars: SelectableCalendar[]): string[] {
-  const primary = calendars.filter((c) => c.isPrimary).map((c) => c.id);
-  return primary.length > 0 ? primary : calendars.map((c) => c.id);
-}
-
-/** Date 를 그날 0시 기준 분으로 (그날 범위 밖이면 0 / 1440 으로 자른다) */
-function minuteInDay(date: Date, dayStart: Date): number {
-  const diff = Math.round((date.getTime() - dayStart.getTime()) / 60000);
-  return Math.min(DAY_MINUTES, Math.max(0, diff));
-}
-
-/**
- * 종일 일정이 이 날짜에 해당하는지.
- * Android 는 종일 일정을 "UTC 자정 ~ 다음 UTC 자정" 으로 저장하므로,
- * 현지 시각으로 보면 이틀에 걸쳐 보인다(한국이면 09:00~다음날 09:00). 그래서 UTC 날짜로 판단한다.
- */
-function allDayCovers(start: Date, end: Date, dateKey: string): boolean {
-  const utcKey = (d: Date) => d.toISOString().slice(0, 10); // "YYYY-MM-DD"
-  return utcKey(start) <= dateKey && dateKey < utcKey(end);
 }
 
 // ── 캐시 ────────────────────────────────────────────────

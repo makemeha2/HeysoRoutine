@@ -5,6 +5,13 @@ import {
   deserializeDatabaseAsync,
   type SQLiteDatabase,
 } from "expo-sqlite";
+import {
+  backupFileName,
+  checkBackupShape,
+  looksLikeSqlite,
+  NOT_APP_BACKUP,
+  toStandaloneHeader,
+} from "./backup-file";
 import { LATEST_VERSION, migrateDb } from "./migrations";
 
 /** 사용자에게 그대로 보여 줄 수 있는 오류 (message 가 안내 문구) */
@@ -19,36 +26,6 @@ export const isBackupError = (e: unknown): e is BackupError =>
 const BACKUP_MIME = "application/octet-stream";
 /** 복원 직전 데이터를 남겨 두는 앱 내부 파일 */
 export const PRE_RESTORE_FILE = "pre-restore.db";
-
-const pad2 = (n: number) => String(n).padStart(2, "0");
-
-/** heyso-backup-20261123-1430.db */
-function backupFileName(now = new Date()): string {
-  const date = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}`;
-  const time = `${pad2(now.getHours())}${pad2(now.getMinutes())}`;
-  return `heyso-backup-${date}-${time}.db`;
-}
-
-/** SQLite 파일은 항상 "SQLite format 3\0" 16바이트로 시작한다 */
-function looksLikeSqlite(bytes: Uint8Array): boolean {
-  const magic = "SQLite format 3\0";
-  if (bytes.length < 100) return false;
-  for (let i = 0; i < magic.length; i++) {
-    if (bytes[i] !== magic.charCodeAt(i)) return false;
-  }
-  return true;
-}
-
-/**
- * 앱 DB 는 WAL 모드라서 파일 머리말(18·19번째 바이트)에 "WAL" 표시(2)가 들어 있다.
- * 이 표시가 있으면 메모리로 여는 deserialize 가 실패할 수 있고, PC 프로그램도 -wal 파일을 찾는다.
- * 백업 파일은 파일 하나로 완결되도록 일반 모드(1)로 바꿔 둔다. (데이터 내용은 그대로)
- */
-function toStandaloneHeader(bytes: Uint8Array): Uint8Array {
-  if (bytes[18] === 2) bytes[18] = 1;
-  if (bytes[19] === 2) bytes[19] = 1;
-  return bytes;
-}
 
 /** 폴더 선택 창. 사용자가 취소하면 예외가 나므로 null 로 바꾼다 */
 async function pickDirectory(): Promise<Directory | null> {
@@ -94,21 +71,6 @@ export async function pickBackupFile(): Promise<Uint8Array | null> {
   return picked.result.bytes();
 }
 
-/** 버전별로 반드시 있어야 하는 테이블 */
-const REQUIRED_TABLES: Record<number, string[]> = {
-  1: ["routine", "routine_day", "routine_item", "item_completion", "diary_entry"],
-  2: ["routine", "routine_day", "routine_item", "item_completion", "diary_entry", "plan"],
-  3: [
-    "routine",
-    "routine_day",
-    "routine_item",
-    "item_completion",
-    "diary_entry",
-    "plan",
-    "app_setting",
-  ],
-};
-
 /**
  * 덮어쓰기 단계에서 실패했을 때. 이때는 지금 데이터가 바뀌었을 수 있으므로
  * 앱 내부에 남겨 둔 복원 직전 사본을 안내한다.
@@ -138,16 +100,13 @@ async function validateSource(source: SQLiteDatabase): Promise<void> {
     throw new BackupError("백업 파일을 읽을 수 없어요. 파일이 손상되었을 수 있어요.");
   }
 
-  if (version > LATEST_VERSION) {
-    throw new BackupError("더 새 버전 앱에서 만든 백업이에요. 앱을 업데이트한 뒤 불러와 주세요.");
-  }
-  const required = REQUIRED_TABLES[version];
-  if (!required || !required.every((t) => tables.has(t))) {
-    throw new BackupError("이 앱의 백업 파일이 아니에요.");
-  }
-  if (check !== "ok") {
-    throw new BackupError("백업 파일이 손상되어 있어요.");
-  }
+  const problem = checkBackupShape({
+    version,
+    tables,
+    quickCheck: check,
+    latestVersion: LATEST_VERSION,
+  });
+  if (problem) throw new BackupError(problem);
 }
 
 /**
@@ -157,7 +116,7 @@ async function validateSource(source: SQLiteDatabase): Promise<void> {
  */
 export async function restoreBackup(db: SQLiteDatabase, bytes: Uint8Array): Promise<void> {
   if (!looksLikeSqlite(bytes)) {
-    throw new BackupError("이 앱의 백업 파일이 아니에요.");
+    throw new BackupError(NOT_APP_BACKUP);
   }
 
   // ① 메모리에 따로 열어서 검사한다 (원본 배열은 건드리지 않도록 복사본 사용)
