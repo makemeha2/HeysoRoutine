@@ -16,12 +16,14 @@ export type SelectableCalendar = {
 /** 오늘 화면에 보여 줄 일정 하나 (시각은 그날 0시 기준 "분") */
 export type TodayCalendarEvent = {
   id: string; // 반복 일정은 같은 id 가 여러 번 나올 수 있어 시작 시각을 붙여 고유하게 만든다
+  eventId: string; // 캘린더 앱으로 열 때 쓰는 원래 일정 ID
   title: string;
   color: string | null;
   allDay: boolean;
   startMinute: number; // 0 ~ 1440 (어제 시작했으면 0)
   endMinute: number; // 0 ~ 1440 (내일 끝나면 1440)
   location: string | null;
+  notes: string | null;
 };
 
 /** 권한 상태: granted(허용) / ask(물어볼 수 있음) / blocked(설정 앱에서만 바꿀 수 있음) */
@@ -106,15 +108,32 @@ export async function loadDayEvents(
       )
       .map(({ e, start, end }) => ({
         id: `${e.id}@${start.getTime()}`,
+        eventId: e.id,
         title: e.title || "(제목 없음)",
         color: colorById.get(e.calendarId) ?? null,
         allDay: e.allDay,
         startMinute: e.allDay ? 0 : minuteInDay(start, dayStart),
         endMinute: e.allDay ? DAY_MINUTES : minuteInDay(end, dayStart),
         location: e.location || null,
+        notes: e.notes || null,
       }));
   }
 
   cache = { key, events };
   return events;
+}
+
+/**
+ * 폰에 설치된 캘린더 앱(구글 캘린더, 삼성 캘린더 등)으로 일정을 연다.
+ * @returns 열었으면 true. 열 수 있는 앱이 없거나 일정을 찾지 못하면 false
+ */
+export async function openEventInCalendarApp(eventId: string): Promise<boolean> {
+  try {
+    const event = await Calendar.ExpoCalendarEvent.get(eventId);
+    await event.openInCalendar();
+    return true;
+  } catch (e) {
+    console.warn("[캘린더] 캘린더 앱으로 열지 못함", e);
+    return false;
+  }
 }

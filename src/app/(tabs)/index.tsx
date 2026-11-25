@@ -1,8 +1,10 @@
 import {
   getCalendarPermission,
   loadDayEvents,
+  openEventInCalendarApp,
   type TodayCalendarEvent,
 } from "@/calendar/device-calendar";
+import { CalendarEventSheet } from "@/components/calendar-event-sheet";
 import { Card } from "@/components/card";
 import { CheckCircle } from "@/components/check-circle";
 import { Chip } from "@/components/chip";
@@ -74,6 +76,14 @@ export default function TodayScreen() {
   const [routineOnly, setRoutineOnly] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // 캘린더 앱이 없어서 앱 안에서 보여 줄 일정 (null 이면 창 닫힘)
+  const [sheetEvent, setSheetEvent] = useState<TodayCalendarEvent | null>(null);
+
+  /** 일정을 누르면 캘린더 앱으로 열고, 열 수 없으면 앱 안 상세 창을 띄운다 */
+  const openEvent = async (event: TodayCalendarEvent) => {
+    const opened = await openEventInCalendarApp(event.eventId);
+    if (!opened) setSheetEvent(event);
+  };
   // 불러오는 도중에 사용자가 보기 전환을 누르면, 늦게 도착한 옛 값으로 되돌리지 않도록 표시해 둔다
   const routineOnlyVersion = useRef(0);
 
@@ -292,7 +302,7 @@ export default function TodayScreen() {
         refreshControl={refreshControl}
         // nowMinute·doneIds 는 data 가 아니라서, 바뀌었다고 FlatList 에 알려줘야 다시 그린다
         extraData={{ nowMinute, doneIds }}
-        ListHeaderComponent={<AllDayEvents events={allDayEvents} />}
+        ListHeaderComponent={<AllDayEvents events={allDayEvents} onPress={openEvent} />}
         ListEmptyComponent={
           routine ? (
             <EmptyState
@@ -311,6 +321,7 @@ export default function TodayScreen() {
           entry.kind === "calendar" ? (
             <CalendarEventRow
               event={entry.event}
+              onPress={openEvent}
               current={isInProgress(
                 entry.event.startMinute,
                 entry.event.endMinute - entry.event.startMinute,
@@ -333,6 +344,7 @@ export default function TodayScreen() {
           )
         }
       />
+      <CalendarEventSheet event={sheetEvent} onClose={() => setSheetEvent(null)} />
     </Screen>
   );
 }

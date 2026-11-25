@@ -3,7 +3,7 @@ import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { minuteToLabel } from "@/utils/date";
 import { SymbolView } from "expo-symbols";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Card } from "./card";
 import { ThemedText } from "./themed-text";
 
@@ -14,53 +14,68 @@ const endLabel = (min: number) => (min >= 1440 ? "24:00" : minuteToLabel(min));
 
 /**
  * 오늘 화면의 캘린더 일정 카드.
- * 루틴 항목과 같은 모양이지만 체크 대신 📅 아이콘, 누를 수 없다.
+ * 루틴 항목과 같은 모양이지만 체크 대신 📅 아이콘. 누르면 캘린더 앱으로 연다.
  */
 export function CalendarEventRow({
   event,
   current,
+  onPress,
 }: {
   event: TodayCalendarEvent;
   current: boolean;
+  onPress: (event: TodayCalendarEvent) => void;
 }) {
   const { colors } = useTheme();
   return (
-    <Card
-      style={[
-        styles.card,
-        current && { borderColor: colors.primary, borderWidth: 2 },
-      ]}
+    <Pressable
+      onPress={() => onPress(event)}
+      accessibilityRole="button"
+      accessibilityHint="캘린더 앱에서 열기"
+      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
     >
-      <View style={[styles.colorBar, { backgroundColor: event.color ?? colors.textMuted }]} />
-      <View style={styles.body}>
-        <View style={styles.timeRow}>
-          <ThemedText variant="caption" muted>
-            {minuteToLabel(event.startMinute)} – {endLabel(event.endMinute)}
-          </ThemedText>
-          {current && (
-            <View style={[styles.badge, { backgroundColor: colors.primary }]}>
-              <ThemedText variant="caption" style={{ color: colors.onPrimary }}>
-                진행 중
-              </ThemedText>
-            </View>
-          )}
+      <Card
+        style={[
+          styles.card,
+          current && { borderColor: colors.primary, borderWidth: 2 },
+        ]}
+      >
+        <View style={[styles.colorBar, { backgroundColor: event.color ?? colors.textMuted }]} />
+        <View style={styles.body}>
+          <View style={styles.timeRow}>
+            <ThemedText variant="caption" muted>
+              {minuteToLabel(event.startMinute)} – {endLabel(event.endMinute)}
+            </ThemedText>
+            {current && (
+              <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+                <ThemedText variant="caption" style={{ color: colors.onPrimary }}>
+                  진행 중
+                </ThemedText>
+              </View>
+            )}
+          </View>
+          <ThemedText variant="subtitle">{event.title}</ThemedText>
+          {event.location ? (
+            <ThemedText variant="caption" muted numberOfLines={1}>
+              {event.location}
+            </ThemedText>
+          ) : null}
         </View>
-        <ThemedText variant="subtitle">{event.title}</ThemedText>
-        {event.location ? (
-          <ThemedText variant="caption" muted numberOfLines={1}>
-            {event.location}
-          </ThemedText>
-        ) : null}
-      </View>
-      <View accessibilityLabel="캘린더 일정">
-        <SymbolView name={CALENDAR_ICON} tintColor={colors.textMuted} size={22} />
-      </View>
-    </Card>
+        <View accessibilityLabel="캘린더 일정">
+          <SymbolView name={CALENDAR_ICON} tintColor={colors.textMuted} size={22} />
+        </View>
+      </Card>
+    </Pressable>
   );
 }
 
 /** 목록 위 "종일" 줄: 종일 일정을 작은 칩으로 모아 보여 준다 */
-export function AllDayEvents({ events }: { events: TodayCalendarEvent[] }) {
+export function AllDayEvents({
+  events,
+  onPress,
+}: {
+  events: TodayCalendarEvent[];
+  onPress: (event: TodayCalendarEvent) => void;
+}) {
   const { colors } = useTheme();
   if (events.length === 0) return null;
   return (
@@ -70,15 +85,25 @@ export function AllDayEvents({ events }: { events: TodayCalendarEvent[] }) {
       </ThemedText>
       <View style={styles.chips}>
         {events.map((e) => (
-          <View
+          <Pressable
             key={e.id}
-            style={[styles.chip, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={() => onPress(e)}
+            accessibilityRole="button"
+            accessibilityHint="캘린더 앱에서 열기"
+            style={({ pressed }) => [
+              styles.chip,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
           >
             <View style={[styles.dot, { backgroundColor: e.color ?? colors.textMuted }]} />
             <ThemedText variant="caption" numberOfLines={1} style={styles.chipText}>
               {e.title}
             </ThemedText>
-          </View>
+          </Pressable>
         ))}
       </View>
     </View>
