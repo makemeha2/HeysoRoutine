@@ -61,3 +61,13 @@ export async function updateDday(db: SQLiteDatabase, id: number, input: DdayInpu
 export async function deleteDday(db: SQLiteDatabase, id: number) {
   await db.runAsync("DELETE FROM dday WHERE id = ?", id);
 }
+
+/** 목록에서 밀어서 고정/해제. 음력은 고정할 수 없으므로 양력만 바뀐다 (DD-5) */
+export async function setDdayPinned(db: SQLiteDatabase, id: number, pinned: boolean) {
+  await db.runAsync(
+    "UPDATE dday SET pinned = ?, updated_at = ? WHERE id = ? AND calendar_type = 'solar'",
+    pinned ? 1 : 0,
+    Date.now(),
+    id,
+  );
+}
