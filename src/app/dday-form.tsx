@@ -18,6 +18,7 @@ import {
   validateDdayInput,
 } from "@/dday/dday-calc";
 import { DEFAULT_DDAY_ICON, type DdayIconKey } from "@/dday/dday-icons";
+import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
 import { DEFAULT_ROUTINE_COLOR, type RoutineColorKey } from "@/theme/colors";
 import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
@@ -109,6 +110,8 @@ export default function DdayFormScreen() {
   const [form, setForm] = useState<FormState>(() => emptyState(today));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  // 키보드가 아래쪽 입력칸(색상·아이콘·고정·저장)을 가리지 않도록, 키보드 높이만큼 아래 여백을 더한다 (item-form 과 같은 방식)
+  const keyboardHeight = useKeyboardHeight();
 
   /** 일부 값만 바꾸기 */
   const patch = (changes: Partial<FormState>) => setForm((prev) => ({ ...prev, ...changes }));
@@ -236,7 +239,7 @@ export default function DdayFormScreen() {
       <Stack.Screen options={{ title: isEdit ? "디데이 편집" : "디데이 추가" }} />
       <ScrollView
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + keyboardHeight }]}
         keyboardShouldPersistTaps="handled"
       >
         <FormField label="제목">
