@@ -3,7 +3,15 @@ import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { minuteToLabel } from "@/utils/date";
 import { useState } from "react";
-import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Alert,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { AppButton } from "./app-button";
 import { ThemedText } from "./themed-text";
 
@@ -43,8 +51,17 @@ export function CalendarEventSheet({
   if (event && event !== shown) setShown(event);
 
   return (
-    <Modal visible={event !== null} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="닫기">
+    <Modal
+      visible={event !== null}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <Pressable
+        style={styles.backdrop}
+        onPress={onClose}
+        accessibilityLabel="닫기"
+      >
         <Pressable
           style={[styles.sheet, { backgroundColor: colors.surface }]}
           onPress={(e) => e.stopPropagation()}
@@ -52,7 +69,12 @@ export function CalendarEventSheet({
           {shown && (
             <>
               <View style={styles.titleRow}>
-                <View style={[styles.dot, { backgroundColor: shown.color ?? colors.textMuted }]} />
+                <View
+                  style={[
+                    styles.dot,
+                    { backgroundColor: shown.color ?? colors.textMuted },
+                  ]}
+                />
                 <ThemedText variant="subtitle" style={styles.title}>
                   {shown.title}
                 </ThemedText>
@@ -62,7 +84,9 @@ export function CalendarEventSheet({
                   ? "종일"
                   : `${minuteToLabel(shown.startMinute)} – ${endLabel(shown.endMinute)}`}
               </ThemedText>
-              {shown.location ? <ThemedText>📍 {shown.location}</ThemedText> : null}
+              {shown.location ? (
+                <ThemedText>📍 {shown.location}</ThemedText>
+              ) : null}
               {shown.notes ? (
                 <ScrollView style={styles.notes}>
                   <ThemedText muted>{shown.notes}</ThemedText>
@@ -71,11 +95,14 @@ export function CalendarEventSheet({
 
               <View style={[styles.notice, { borderColor: colors.border }]}>
                 <ThemedText variant="caption" muted>
-                  일정을 열 수 있는 캘린더 앱이 없어요. 구글 캘린더를 설치하면 일정을 바로 열고
-                  고칠 수 있어요.
+                  일정을 열 수 있는 캘린더 앱이 없어요. 구글 캘린더를 설치하면
+                  일정을 바로 열고 고칠 수 있어요.
                 </ThemedText>
               </View>
-              <AppButton title="구글 캘린더 설치" onPress={openGoogleCalendarStorePage} />
+              <AppButton
+                title="구글 캘린더 설치"
+                onPress={openGoogleCalendarStorePage}
+              />
               <AppButton title="닫기" variant="ghost" onPress={onClose} />
             </>
           )}
