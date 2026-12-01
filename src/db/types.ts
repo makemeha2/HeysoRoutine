@@ -1,4 +1,9 @@
 import {
+  DEFAULT_DDAY_ICON,
+  isDdayIconKey,
+  type DdayIconKey,
+} from "@/dday/dday-icons";
+import {
   DEFAULT_ROUTINE_COLOR,
   ROUTINE_PALETTE,
   type RoutineColorKey,
@@ -63,7 +68,46 @@ export type Todo = {
   doneAt: number | null;
 };
 
+/** 디데이 (요구사항 6장) */
+export type CalendarType = "solar" | "lunar";
+export type RepeatType = "yearly" | "interval" | "none";
+export type DisplayMode = "dday" | "date";
+
+export type Dday = {
+  id: number;
+  title: string;
+  calendarType: CalendarType;
+  date: string; // "YYYY-MM-DD" (양력·음력 공통)
+  repeatType: RepeatType; // 음력은 항상 "none"
+  intervalDays: number | null; // N일마다일 때만 5~9999
+  countFromOne: boolean; // 당일을 1일로 세기
+  displayMode: DisplayMode;
+  color: RoutineColorKey;
+  icon: DdayIconKey;
+  pinned: boolean; // 음력은 항상 false
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type DdayInput = Omit<Dday, "id" | "createdAt" | "updatedAt">;
+
 /* ===== Row 타입 (DB 컬럼 그대로, snake_case) ===== */
+
+export type DdayRow = {
+  id: number;
+  title: string;
+  calendar_type: string;
+  date: string;
+  repeat_type: string;
+  interval_days: number | null;
+  count_from_one: number; // 0 | 1
+  display_mode: string;
+  color: string;
+  icon: string;
+  pinned: number; // 0 | 1
+  created_at: number;
+  updated_at: number;
+};
 
 export type TodoGroupRow = {
   id: number;
@@ -155,6 +199,29 @@ export function toDiaryEntry(row: DiaryEntryRow): DiaryEntry {
     date: row.date,
     title: row.title,
     content: row.content,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function toDday(row: DdayRow): Dday {
+  const calendarType: CalendarType = row.calendar_type === "lunar" ? "lunar" : "solar";
+  const repeatType: RepeatType =
+    calendarType === "solar" && (row.repeat_type === "yearly" || row.repeat_type === "interval")
+      ? row.repeat_type
+      : "none";
+  return {
+    id: row.id,
+    title: row.title,
+    calendarType,
+    date: row.date,
+    repeatType,
+    intervalDays: repeatType === "interval" ? row.interval_days : null,
+    countFromOne: row.count_from_one === 1,
+    displayMode: row.display_mode === "date" ? "date" : "dday",
+    color: isRoutineColorKey(row.color) ? row.color : DEFAULT_ROUTINE_COLOR,
+    icon: isDdayIconKey(row.icon) ? row.icon : DEFAULT_DDAY_ICON,
+    pinned: calendarType === "solar" && row.pinned === 1, // DD-5: 음력은 핀 없음
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

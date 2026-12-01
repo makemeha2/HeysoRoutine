@@ -1,10 +1,12 @@
 import { SettingsButton } from "@/components/settings-button";
 import { TabIcon } from "@/components/tab-icon";
+import { useDdayBadge } from "@/hooks/use-dday-badge";
 import { useTheme } from "@/theme/use-theme";
 import { Tabs } from "expo-router";
 
 export default function TabLayout() {
   const { colors } = useTheme();
+  const showDdayBadge = useDdayBadge();
 
   return (
     <Tabs
@@ -51,6 +53,18 @@ export default function TabLayout() {
           title: "ToDo",
           tabBarIcon: ({ color, size }) => (
             <TabIcon ios="checkmark.square" android="check_box" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="dday"
+        options={{
+          title: "디데이",
+          // DD-11: 오늘이 D-day 인 항목이 있으면 "!" (없으면 undefined → 뱃지 없음)
+          tabBarBadge: showDdayBadge ? "!" : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.danger, color: colors.onPrimary },
+          tabBarIcon: ({ color, size }) => (
+            <TabIcon ios="calendar" android="event" color={color} size={size} />
           ),
         }}
       />

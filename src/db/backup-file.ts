@@ -44,6 +44,7 @@ export const REQUIRED_TABLES: Record<number, string[]> = {
   2: [...V1_TABLES, "plan"],
   3: [...V1_TABLES, "plan", "app_setting"],
   4: [...V1_TABLES, "app_setting", "todo_group", "todo"],
+  5: [...V1_TABLES, "app_setting", "todo_group", "todo", "dday"],
 };
 
 /**

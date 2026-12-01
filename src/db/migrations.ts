@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 
-export const LATEST_VERSION = 4;
+export const LATEST_VERSION = 5;
 
 export async function migrateDb(db: SQLiteDatabase) {
   // 연결 설정은 트랜잭션 "밖"에서 실행해야 합니다 (공식 문서 권장)
@@ -113,7 +113,27 @@ export async function migrateDb(db: SQLiteDatabase) {
         Date.now(),
       );
     }
-    // 나중에 바꿀 때는 여기에 if (current < 5) { ... } 를 덧붙입니다
+    if (current < 5) {
+      // 디데이 (요구사항 6장). 다음 도래일은 저장하지 않고 볼 때마다 계산한다
+      await db.execAsync(`
+        CREATE TABLE dday (
+          id             INTEGER PRIMARY KEY AUTOINCREMENT,
+          title          TEXT    NOT NULL,
+          calendar_type  TEXT    NOT NULL DEFAULT 'solar' CHECK (calendar_type IN ('solar', 'lunar')),
+          date           TEXT    NOT NULL,
+          repeat_type    TEXT    NOT NULL DEFAULT 'none' CHECK (repeat_type IN ('yearly', 'interval', 'none')),
+          interval_days  INTEGER,
+          count_from_one INTEGER NOT NULL DEFAULT 0,
+          display_mode   TEXT    NOT NULL DEFAULT 'dday' CHECK (display_mode IN ('dday', 'date')),
+          color          TEXT    NOT NULL DEFAULT 'sage',
+          icon           TEXT    NOT NULL DEFAULT 'star',
+          pinned         INTEGER NOT NULL DEFAULT 0,
+          created_at     INTEGER NOT NULL,
+          updated_at     INTEGER NOT NULL
+        );
+      `);
+    }
+    // 나중에 바꿀 때는 여기에 if (current < 6) { ... } 를 덧붙입니다
     await db.execAsync(`PRAGMA user_version = ${LATEST_VERSION}`);
   });
 }
