@@ -64,7 +64,7 @@ export function CalendarSettingsSection() {
   const explainBlocked = () => {
     Alert.alert(
       "캘린더 권한이 필요해요",
-      "설정 앱에서 HeysoRoutine 의 캘린더 권한을 허용해 주세요.",
+      "설정 앱에서 띄엄의 캘린더 권한을 허용해 주세요.",
       [
         { text: "닫기", style: "cancel" },
         { text: "설정 열기", onPress: () => Linking.openSettings() },
