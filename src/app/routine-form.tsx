@@ -1,6 +1,7 @@
 import { AppButton } from "@/components/app-button";
 import { Chip } from "@/components/chip";
 import { FormField } from "@/components/form-field";
+import { RevertButton } from "@/components/revert-button";
 import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
 import {
@@ -11,6 +12,7 @@ import {
   listDayOwners,
   updateRoutine,
 } from "@/db/repositories/routine-repo";
+import { useSaveOnLeave } from "@/hooks/use-save-on-leave";
 import { rescheduleAll } from "@/notifications/scheduler";
 import { spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
@@ -44,6 +46,8 @@ export default function RoutineFormScreen() {
     Map<number, { routineId: number; name: string }>
   >(new Map());
   const [saving, setSaving] = useState(false);
+  // 편집일 때 불러온 값 (되돌리기·"고친 내용이 있는지" 비교 기준)
+  const [initial, setInitial] = useState<RoutineSnapshot | null>(null);
 
   // 모달은 열릴 때 한 번만 불러오면 되므로 useEffect 로 충분
   useEffect(() => {
@@ -57,6 +61,7 @@ export default function RoutineFormScreen() {
       if (routine) {
         setName(routine.name);
         setDays(new Set(routine.days));
+        setInitial(toSnapshot(routine.name, routine.days));
       } else if (source) {
         // 한 요일엔 루틴이 하나뿐이라 요일은 복사하지 않고 비워 둔다
         setName(`${source.name} 복사본`.slice(0, NAME_MAX_LENGTH));
@@ -91,33 +96,51 @@ export default function RoutineFormScreen() {
 
   const trimmedName = name.trim();
 
+  // 편집: 저장 버튼 또는 화면을 나갈 때 고친 내용을 저장 (새 루틴·복사는 아래 handleSave 방식 그대로)
+  const autosave = useSaveOnLeave<RoutineSnapshot>({
+    enabled: isEdit,
+    initial,
+    current: toSnapshot(name, days),
+    validate: (v) => (v.name ? null : "이름이 비어 있어 저장하지 못했어요"),
+    save: async (v) => {
+      if (editingId === null) return;
+      await updateRoutine(db, editingId, v.name, v.days);
+      void rescheduleAll(db); // N-5: 요일·이름(알림 문구)이 바뀌었다
+    },
+    onRevert: (v) => {
+      setName(v.name);
+      setDays(new Set(v.days));
+    },
+  });
+
   const handleSave = async () => {
+    if (isEdit) {
+      await autosave.saveAndLeave();
+      return;
+    }
     if (!trimmedName || saving) return;
     setSaving(true);
     try {
       const dayList = [...days];
-      if (editingId !== null) {
-        await updateRoutine(db, editingId, trimmedName, dayList);
-        void rescheduleAll(db); // N-5: 요일이 바뀌면 알림 요일도 바뀐다
-        router.back();
-      } else {
-        const newId =
-          copySourceId !== null
-            ? await duplicateRoutine(db, copySourceId, trimmedName, dayList)
-            : await createRoutine(db, trimmedName, dayList);
-        // 다른 루틴의 요일을 가져왔을 수 있으므로 새 루틴이어도 재예약
-        void rescheduleAll(db);
-        // 새로 만들었으면 모달을 닫고 상세 화면으로 이동해 바로 항목을 추가하게
-        router.back();
-        router.push({ pathname: "/routines/[id]", params: { id: String(newId) } });
-      }
+      const newId =
+        copySourceId !== null
+          ? await duplicateRoutine(db, copySourceId, trimmedName, dayList)
+          : await createRoutine(db, trimmedName, dayList);
+      // 다른 루틴의 요일을 가져왔을 수 있으므로 새 루틴이어도 재예약
+      void rescheduleAll(db);
+      // 새로 만들었으면 모달을 닫고 상세 화면으로 이동해 바로 항목을 추가하게
+      router.back();
+      router.push({ pathname: "/routines/[id]", params: { id: String(newId) } });
     } catch (e) {
       Alert.alert("저장하지 못했어요", String(e));
       setSaving(false);
     }
   };
 
-  /** 편집 중인 루틴을 복사하는 폼으로 바꿔 연다 (저장된 내용 기준으로 복사) */
+  /**
+   * 편집 중인 루틴을 복사하는 폼으로 바꿔 연다.
+   * replace 로 이 화면이 닫히므로, 고친 내용이 있으면 먼저 저장된 뒤(useSaveOnLeave) 저장된 내용 기준으로 복사된다
+   */
   const handleCopy = () => {
     if (editingId === null) return;
     router.replace({
@@ -140,7 +163,7 @@ export default function RoutineFormScreen() {
             try {
               await deleteRoutine(db, editingId);
               void rescheduleAll(db);
-              router.back();
+              autosave.leaveWithoutSaving();
             } catch (e) {
               Alert.alert("삭제하지 못했어요", String(e));
               return;
@@ -153,7 +176,14 @@ export default function RoutineFormScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: isEdit ? "루틴 편집" : isCopy ? "루틴 복사" : "새 루틴" }} />
+      <Stack.Screen
+        options={{
+          title: isEdit ? "루틴 편집" : isCopy ? "루틴 복사" : "새 루틴",
+          headerRight: isEdit
+            ? () => <RevertButton enabled={autosave.isDirty} onPress={autosave.revert} />
+            : undefined,
+        }}
+      />
       <ScrollView
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={styles.content}
@@ -194,7 +224,7 @@ export default function RoutineFormScreen() {
           <AppButton
             title="저장"
             onPress={handleSave}
-            disabled={!trimmedName || saving}
+            disabled={!trimmedName || saving || autosave.saving}
           />
           {isEdit && (
             <>
@@ -209,6 +239,13 @@ export default function RoutineFormScreen() {
 }
 
 const NAME_MAX_LENGTH = 30;
+
+/** 저장·비교에 쓰는 값. 요일은 순서와 상관없이 비교되도록 정렬한 배열로 */
+type RoutineSnapshot = { name: string; days: number[] };
+
+function toSnapshot(name: string, days: Iterable<number>): RoutineSnapshot {
+  return { name: name.trim(), days: [...days].sort((a, b) => a - b) };
+}
 
 const styles = StyleSheet.create({
   content: { padding: spacing.lg, gap: spacing.xl },

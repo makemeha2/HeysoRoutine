@@ -2,9 +2,11 @@ import { AppButton } from "@/components/app-button";
 import { Chip } from "@/components/chip";
 import { ColorPicker } from "@/components/color-picker";
 import { FormField } from "@/components/form-field";
+import { RevertButton } from "@/components/revert-button";
 import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
+import { useSaveOnLeave } from "@/hooks/use-save-on-leave";
 import { rescheduleAll } from "@/notifications/scheduler";
 import {
   createItem,
@@ -62,6 +64,8 @@ export default function ItemFormScreen() {
   const [preAlarmMin, setPreAlarmMin] = useState<PreAlarmMin>(0);
   const [showTimePicker, setShowTimePicker] = useState(false);
   const [saving, setSaving] = useState(false);
+  // 편집일 때 불러온 값 (되돌리기·"고친 내용이 있는지" 비교 기준)
+  const [initial, setInitial] = useState<ItemSnapshot | null>(null);
 
   // ── 키보드 처리 ──────────────────────────────────────────
   // ScrollView 를 코드로 움직이기 위한 참조 (React 웹의 useRef + DOM 참조와 같은 개념)
@@ -94,6 +98,16 @@ export default function ItemFormScreen() {
       setColor(item.color);
       setAlarmEnabled(item.alarmEnabled);
       setPreAlarmMin(item.preAlarmMin);
+      setInitial({
+        // 비교는 앞뒤 공백을 정리한 값으로 한다 (current 와 같은 기준)
+        title: item.title.trim(),
+        startMinute: item.startMinute,
+        durationText: String(item.durationMin),
+        memo: item.memo.trim(),
+        color: item.color,
+        alarmEnabled: item.alarmEnabled,
+        preAlarmMin: item.preAlarmMin,
+      });
     })();
     return () => {
       active = false;
@@ -104,26 +118,71 @@ export default function ItemFormScreen() {
   const durationValid =
     Number.isInteger(duration) && duration >= 1 && duration <= 1440;
   const trimmedTitle = title.trim();
-  const canSave = trimmedTitle.length > 0 && durationValid && !saving;
+  /** 화면 값 → DB 에 넣을 값 */
+  const toInput = (v: ItemSnapshot): RoutineItemInput => ({
+    routineId,
+    title: v.title,
+    startMinute: v.startMinute,
+    durationMin: Number(v.durationText),
+    memo: v.memo,
+    color: v.color,
+    alarmEnabled: v.alarmEnabled,
+    // 알림을 끄면 미리 알림도 의미가 없으므로 0 으로 저장
+    preAlarmMin: v.alarmEnabled ? v.preAlarmMin : 0,
+  });
+
+  const current: ItemSnapshot = {
+    title: trimmedTitle,
+    startMinute,
+    durationText,
+    memo: memo.trim(),
+    color,
+    alarmEnabled,
+    preAlarmMin,
+  };
+
+  // 편집: 저장 버튼 또는 화면을 나갈 때 고친 내용을 저장 (새 항목은 아래 handleSave 방식 그대로)
+  const autosave = useSaveOnLeave<ItemSnapshot>({
+    enabled: isEdit,
+    initial,
+    current,
+    validate: (v) => {
+      if (!v.title) return "제목이 비어 있어 저장하지 못했어요";
+      const d = Number(v.durationText);
+      if (!Number.isInteger(d) || d < 1 || d > 1440) {
+        return "소요 시간이 1~1440분이 아니어서 저장하지 못했어요";
+      }
+      return null;
+    },
+    save: async (v, before) => {
+      if (editingId === null) return;
+      await updateItem(db, editingId, toInput(v));
+      // N-5: 알림 시각이나 알림 문구(제목·시간 범위)가 바뀐 경우에만 다시 예약
+      if (alarmChanged(before, v)) void rescheduleAll(db);
+    },
+    onRevert: (v) => {
+      setTitle(v.title);
+      setStartMinute(v.startMinute);
+      setDurationText(v.durationText);
+      setMemo(v.memo);
+      setColor(v.color);
+      setAlarmEnabled(v.alarmEnabled);
+      setPreAlarmMin(v.preAlarmMin);
+    },
+  });
+
+  const canSave = trimmedTitle.length > 0 && durationValid && !saving && !autosave.saving;
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (isEdit) {
+      await autosave.saveAndLeave();
+      return;
+    }
     setSaving(true);
-    const input: RoutineItemInput = {
-      routineId,
-      title: trimmedTitle,
-      startMinute,
-      durationMin: duration,
-      memo: memo.trim(),
-      color,
-      alarmEnabled,
-      // 알림을 끄면 미리 알림도 의미가 없으므로 0 으로 저장
-      preAlarmMin: alarmEnabled ? preAlarmMin : 0,
-    };
     try {
-      if (editingId !== null) await updateItem(db, editingId, input);
-      else await createItem(db, input);
-      void rescheduleAll(db); // N-5: 시각·알림 설정이 바뀌었을 수 있다
+      await createItem(db, toInput(current));
+      void rescheduleAll(db); // N-5: 새 항목의 알림
       router.back();
     } catch (e) {
       Alert.alert("저장하지 못했어요", String(e));
@@ -142,7 +201,7 @@ export default function ItemFormScreen() {
           try {
             await deleteItem(db, editingId);
             void rescheduleAll(db);
-            router.back();
+            autosave.leaveWithoutSaving();
           } catch (e) {
             Alert.alert("삭제하지 못했어요", String(e));
           }
@@ -153,7 +212,14 @@ export default function ItemFormScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: isEdit ? "항목 편집" : "새 항목" }} />
+      <Stack.Screen
+        options={{
+          title: isEdit ? "항목 편집" : "새 항목",
+          headerRight: isEdit
+            ? () => <RevertButton enabled={autosave.isDirty} onPress={autosave.revert} />
+            : undefined,
+        }}
+      />
       <ScrollView
         ref={scrollRef}
         style={{ backgroundColor: colors.background }}
@@ -273,6 +339,30 @@ export default function ItemFormScreen() {
         </View>
       </ScrollView>
     </>
+  );
+}
+
+/** 저장·비교에 쓰는 값. 글자는 앞뒤 공백을 정리한 상태로 */
+type ItemSnapshot = {
+  title: string;
+  startMinute: number;
+  durationText: string;
+  memo: string;
+  color: RoutineColorKey;
+  alarmEnabled: boolean;
+  preAlarmMin: PreAlarmMin;
+};
+
+/** 알림 예약에 영향을 주는 값(시각·알림 설정·알림 문구)이 바뀌었는지 */
+function alarmChanged(before: ItemSnapshot, after: ItemSnapshot) {
+  // 알림이 전후로 모두 꺼져 있으면 예약할 것이 없다
+  if (!before.alarmEnabled && !after.alarmEnabled) return false;
+  return (
+    before.alarmEnabled !== after.alarmEnabled ||
+    before.startMinute !== after.startMinute ||
+    before.durationText !== after.durationText ||
+    before.preAlarmMin !== after.preAlarmMin ||
+    before.title !== after.title
   );
 }
 

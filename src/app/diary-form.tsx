@@ -1,5 +1,6 @@
 import { AppButton } from "@/components/app-button";
 import { FormField } from "@/components/form-field";
+import { RevertButton } from "@/components/revert-button";
 import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
 import {
@@ -9,6 +10,7 @@ import {
   updateEntry,
 } from "@/db/repositories/diary-repo";
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
+import { useSaveOnLeave } from "@/hooks/use-save-on-leave";
 import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
 import { formatDiaryDate, fromDateKey, toDateKey } from "@/utils/date";
@@ -57,7 +59,32 @@ export default function DiaryFormScreen() {
   // 저장·삭제·"나가기"를 고른 뒤에는 더 막지 않는다
   const [leaving, setLeaving] = useState(false);
 
+  // ── 편집: 저장 버튼 또는 화면을 나갈 때 고친 내용을 저장 ──────
+  const autosave = useSaveOnLeave<Snapshot>({
+    enabled: isEdit,
+    initial,
+    // 저장할 때와 같은 정리(제목 앞뒤 공백, 본문 끝 빈 줄)를 한 값으로 비교
+    current: { date, title: title.trim(), content: content.trimEnd() },
+    // 제목이 비어도 본문을 잃지 않도록 날짜로 채워 저장하므로, 막는 경우가 없다
+    validate: () => null,
+    save: async (v) => {
+      if (editingId === null) return;
+      const filledTitle = v.title || defaultTitle(v.date);
+      await updateEntry(db, editingId, { ...v, title: filledTitle });
+      if (!v.title) {
+        return `제목이 비어 있어 '${filledTitle}'(으)로 저장했어요`;
+      }
+    },
+    onRevert: (v) => {
+      setDate(v.date);
+      setTitle(v.title);
+      setContent(v.content);
+    },
+  });
+
+  // ── 새 일기: 저장하지 않은 내용 확인 ──────
   const isDirty =
+    !isEdit &&
     initial !== null &&
     (date !== initial.date ||
       title !== initial.title ||
@@ -81,6 +108,10 @@ export default function DiaryFormScreen() {
 
   /** 저장·삭제가 끝나 일부러 나갈 때: 막기를 먼저 풀고 뒤로 간다 */
   const leave = () => {
+    if (isEdit) {
+      autosave.leaveWithoutSaving();
+      return;
+    }
     setLeaving(true);
     disablePrevention();
     router.back();
@@ -122,7 +153,12 @@ export default function DiaryFormScreen() {
       setDate(entry.date);
       setTitle(entry.title);
       setContent(entry.content);
-      setInitial({ date: entry.date, title: entry.title, content: entry.content });
+      // 비교는 저장할 때와 같은 정리를 한 값으로 한다
+      setInitial({
+        date: entry.date,
+        title: entry.title.trim(),
+        content: entry.content.trimEnd(),
+      });
     })();
     return () => {
       active = false;
@@ -130,17 +166,21 @@ export default function DiaryFormScreen() {
   }, [db, editingId]);
 
   const trimmedTitle = title.trim();
-  const canSave = trimmedTitle.length > 0 && !saving;
+  // 편집은 제목이 비어도 날짜로 채워 저장하므로 막지 않는다
+  const canSave = (isEdit || trimmedTitle.length > 0) && !saving && !autosave.saving;
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (isEdit) {
+      await autosave.saveAndLeave();
+      return;
+    }
     setSaving(true);
     // 본문은 Markdown 내보내기(F-1)를 위해 손대지 않고 "순수 텍스트" 그대로 저장.
     // 끝에 붙은 빈 줄만 정리한다 (앞쪽 들여쓰기는 의도일 수 있으므로 trimEnd)
     const input = { date, title: trimmedTitle, content: content.trimEnd() };
     try {
-      if (editingId !== null) await updateEntry(db, editingId, input);
-      else await createEntry(db, input);
+      await createEntry(db, input);
       leave();
     } catch (e) {
       Alert.alert("저장하지 못했어요", String(e));
@@ -169,7 +209,14 @@ export default function DiaryFormScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: isEdit ? "일기 편집" : "일기 쓰기" }} />
+      <Stack.Screen
+        options={{
+          title: isEdit ? "일기 편집" : "일기 쓰기",
+          headerRight: isEdit
+            ? () => <RevertButton enabled={autosave.isDirty} onPress={autosave.revert} />
+            : undefined,
+        }}
+      />
       <ScrollView
         ref={scrollRef}
         style={{ backgroundColor: colors.background }}
@@ -245,6 +292,11 @@ export default function DiaryFormScreen() {
       </ScrollView>
     </>
   );
+}
+
+/** 편집 중 제목을 비웠을 때 채울 제목. 예) "12월 7일 월요일 일기" */
+function defaultTitle(dateKey: string) {
+  return `${formatDiaryDate(dateKey)} 일기`;
 }
 
 const styles = StyleSheet.create({

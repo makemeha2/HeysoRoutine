@@ -3,6 +3,7 @@ import { Chip } from "@/components/chip";
 import { ColorPicker } from "@/components/color-picker";
 import { DdayIconPicker } from "@/components/dday-icon-picker";
 import { FormField } from "@/components/form-field";
+import { RevertButton } from "@/components/revert-button";
 import { TextField } from "@/components/text-field";
 import { ThemedText } from "@/components/themed-text";
 import { createDday, deleteDday, getDday, updateDday } from "@/db/repositories/dday-repo";
@@ -19,6 +20,7 @@ import {
 } from "@/dday/dday-calc";
 import { DEFAULT_DDAY_ICON, type DdayIconKey } from "@/dday/dday-icons";
 import { useKeyboardHeight } from "@/hooks/use-keyboard-height";
+import { useSaveOnLeave } from "@/hooks/use-save-on-leave";
 import { DEFAULT_ROUTINE_COLOR, type RoutineColorKey } from "@/theme/colors";
 import { radius, spacing } from "@/theme/tokens";
 import { useTheme } from "@/theme/use-theme";
@@ -116,14 +118,34 @@ export default function DdayFormScreen() {
   /** 일부 값만 바꾸기 */
   const patch = (changes: Partial<FormState>) => setForm((prev) => ({ ...prev, ...changes }));
 
-  // ── 저장하지 않은 내용 확인 (diary-form 과 같은 방식) ──────
+  // 처음 상태: 새 디데이는 빈 값, 편집은 불러온 값 (불러오기 전엔 null)
   const [initial, setInitial] = useState<FormState | null>(() =>
     isEdit ? null : emptyState(today),
   );
-  const [leaving, setLeaving] = useState(false);
-  const isDirty = initial !== null && JSON.stringify(initial) !== JSON.stringify(form);
 
-  const disablePrevention = usePreventRemove(isDirty && !leaving, ({ repeat }) => {
+  // ── 편집: 저장 버튼 또는 화면을 나갈 때 고친 내용을 저장 ──────
+  const autosave = useSaveOnLeave<FormState>({
+    enabled: isEdit,
+    initial,
+    current: { ...form, title: form.title.trim() },
+    validate: (v) => {
+      if (!v.title) return "제목이 비어 있어 저장하지 못했어요";
+      // DD-2, DD-4: 형식·N 범위·기준일 검사
+      const problem = validateDdayInput(toInput(v), toDateKey(new Date()));
+      return problem ? `저장하지 못했어요. ${problem}` : null;
+    },
+    save: async (v) => {
+      if (editingId !== null) await updateDday(db, editingId, toInput(v));
+    },
+    onRevert: (v) => setForm(v),
+  });
+
+  // ── 새 디데이: 저장하지 않은 내용 확인 (diary-form 과 같은 방식) ──────
+  const [leaving, setLeaving] = useState(false);
+  const isNewDirty =
+    !isEdit && initial !== null && JSON.stringify(initial) !== JSON.stringify(form);
+
+  const disablePrevention = usePreventRemove(isNewDirty && !leaving, ({ repeat }) => {
     Alert.alert("저장하지 않은 내용이 있어요", "작성 중인 내용을 버리고 나갈까요?", [
       { text: "계속 쓰기", style: "cancel" },
       {
@@ -137,7 +159,12 @@ export default function DdayFormScreen() {
     ]);
   });
 
+  /** 저장·삭제가 끝나 일부러 나갈 때: 막기를 먼저 풀고 뒤로 간다 */
   const leave = () => {
+    if (isEdit) {
+      autosave.leaveWithoutSaving();
+      return;
+    }
     setLeaving(true);
     disablePrevention();
     router.back();
@@ -165,7 +192,8 @@ export default function DdayFormScreen() {
         pinned: d.pinned,
       };
       setForm(loaded);
-      setInitial(loaded);
+      // 비교는 제목 앞뒤 공백을 정리한 값으로 한다 (편집 저장 기준과 같게)
+      setInitial({ ...loaded, title: loaded.title.trim() });
     })();
     return () => {
       active = false;
@@ -191,10 +219,14 @@ export default function DdayFormScreen() {
     }
   };
 
-  const canSave = form.title.trim().length > 0 && !saving;
+  const canSave = form.title.trim().length > 0 && !saving && !autosave.saving;
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (isEdit) {
+      await autosave.saveAndLeave();
+      return;
+    }
     const input = toInput(form);
     // DD-2, DD-4: 형식·N 범위·기준일 검사. 문제가 있으면 알려 주고 저장하지 않는다
     const problem = validateDdayInput(input, toDateKey(new Date()));
@@ -204,8 +236,7 @@ export default function DdayFormScreen() {
     }
     setSaving(true);
     try {
-      if (editingId !== null) await updateDday(db, editingId, input);
-      else await createDday(db, input);
+      await createDday(db, input);
       leave();
     } catch (e) {
       Alert.alert("저장하지 못했어요", String(e));
@@ -236,7 +267,14 @@ export default function DdayFormScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: isEdit ? "디데이 편집" : "디데이 추가" }} />
+      <Stack.Screen
+        options={{
+          title: isEdit ? "디데이 편집" : "디데이 추가",
+          headerRight: isEdit
+            ? () => <RevertButton enabled={autosave.isDirty} onPress={autosave.revert} />
+            : undefined,
+        }}
+      />
       <ScrollView
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={[styles.content, { paddingBottom: spacing.xxl + keyboardHeight }]}

@@ -1,3 +1,4 @@
+import { ToastHost } from "@/components/toast";
 import { DatabaseProvider } from "@/db/database-provider";
 import { NotificationBootstrap } from "@/notifications/notification-bootstrap";
 import { useTheme } from "@/theme/use-theme";
@@ -41,6 +42,8 @@ export default function RootLayout() {
             <Stack.Screen name="todo-group-form" options={{ presentation: "modal" }} />
             <Stack.Screen name="dday-form" options={{ presentation: "modal" }} />
           </Stack>
+          {/* 짧은 안내 메시지. 모달이 닫힌 뒤에도 보이도록 화면들 바깥(위)에 그린다 */}
+          <ToastHost />
         </DatabaseProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
